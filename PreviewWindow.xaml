@@ -141,16 +141,24 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Background="#1A1B1C">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="23,0">
-                <Border Width="36" Height="36" CornerRadius="6" Background="#382E24" BorderBrush="#6E563B" BorderThickness="1">
-                    <Path Data="M 2,4 L 13,7 L 21,2 L 18,13 L 10,20 L 12,13 L 6,12 Z"
-                          Height="20" Width="20" Stretch="Uniform" Fill="{StaticResource Accent}"/>
-                </Border>
-                <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="RavenHUD" FontSize="24" FontWeight="SemiBold" LineHeight="27"/>
-                    <TextBlock Text="Оверлей перков команды" Foreground="{StaticResource Muted}" FontSize="12"/>
+            <DockPanel VerticalAlignment="Center" Margin="23,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="VersionLabel" Text="v1.1.0" Foreground="{StaticResource Muted}"
+                               FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Button x:Name="UpdateButton" Content="Проверить обновления" Style="{StaticResource Action}"
+                            Click="CheckUpdatesClick" Padding="11,6"/>
                 </StackPanel>
-            </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="36" Height="36" CornerRadius="6" Background="#382E24" BorderBrush="#6E563B" BorderThickness="1">
+                        <Path Data="M 2,4 L 13,7 L 21,2 L 18,13 L 10,20 L 12,13 L 6,12 Z"
+                              Height="20" Width="20" Stretch="Uniform" Fill="{StaticResource Accent}"/>
+                    </Border>
+                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="RavenHUD" FontSize="24" FontWeight="SemiBold" LineHeight="27"/>
+                        <TextBlock Text="Оверлей перков команды" Foreground="{StaticResource Muted}" FontSize="12"/>
+                    </StackPanel>
+                </StackPanel>
+            </DockPanel>
         </Border>
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>

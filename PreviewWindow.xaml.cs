@@ -31,6 +31,8 @@ public partial class PreviewWindow : Window
     private FileSystemWatcher? folderWatcher;
     private CancellationTokenSource? recognitionCts;
     private CancellationTokenSource? catalogCts;
+    private CancellationTokenSource? updateCts;
+    private UpdateInfo? latestUpdateInfo;
     private TeamSnapshot currentSnapshot = TeamSnapshot.Demo;
     private int position = DefaultPosition;
     private string? frameName;
@@ -98,6 +100,7 @@ public partial class PreviewWindow : Window
         liveTimer.Tick += OnLiveTimerTick;
 
         SetupTrayIcon();
+        VersionLabel.Text = UpdateService.CurrentVersionTag;
         initializing = false;
 
         Loaded += async (_, _) =>
@@ -109,7 +112,9 @@ public partial class PreviewWindow : Window
             PopulateWindows();
             Refresh();
             liveTimer.Start();
-            await HandleCommandLineArgsAsync();
+            bool handledCli = await HandleCommandLineArgsAsync();
+            if (!handledCli)
+                _ = CheckForUpdatesAsync(silentIfUpToDate: true);
         };
         Closed += (_, _) =>
         {
@@ -119,6 +124,7 @@ public partial class PreviewWindow : Window
             hotKey.Dispose();
             recognitionCts?.Cancel();
             catalogCts?.Cancel();
+            updateCts?.Cancel();
             if (trayIcon is not null)
             {
                 trayIcon.Visible = false;
@@ -172,24 +178,144 @@ public partial class PreviewWindow : Window
         Refresh();
     }
 
-    private async Task HandleCommandLineArgsAsync()
+    private async Task<bool> HandleCommandLineArgsAsync()
     {
+        bool handled = false;
         string[] args = Environment.GetCommandLineArgs();
         for (int i = 1; i < args.Length; i++)
         {
             if (args[i] == "--frame" && i + 1 < args.Length && File.Exists(args[i + 1]))
             {
                 await LoadFrameAsync(args[i + 1], autoRecognize: true);
+                handled = true;
             }
             else if (args[i] == "--wgc-self-test" && i + 1 < args.Length)
             {
                 await RunWgcSelfTestAsync(args[i + 1]);
+                handled = true;
             }
             else if (args[i] == "--bench-native" && i + 3 < args.Length)
             {
                 await RunNativeBenchmarkAsync(args[i + 1], args[i + 2], args[i + 3]);
+                handled = true;
+            }
+            else if (args[i] == "--update-self-test" && i + 1 < args.Length)
+            {
+                await RunUpdateSelfTestAsync(args[i + 1]);
+                handled = true;
             }
         }
+        return handled;
+    }
+
+    private async Task RunUpdateSelfTestAsync(string reportPath)
+    {
+        List<string> lines = [];
+        try
+        {
+            lines.Add($"currentVersion={UpdateService.CurrentVersionTag}");
+            (bool okCur, UpdateInfo? curInfo, string errCur) = await UpdateService.CheckForUpdateAsync();
+            lines.Add($"liveCheckOk={okCur} tag={curInfo?.TagName} isNewerForCurrent={curInfo?.IsNewer} shaPresent={!string.IsNullOrWhiteSpace(curInfo?.ExpectedSha256)} notesLen={curInfo?.Changelog.Length ?? 0} err={errCur}");
+
+            (bool okOld, UpdateInfo? oldInfo, string errOld) = await UpdateService.CheckForUpdateAsync(new Version(0, 9, 0));
+            lines.Add($"oldVersionCheckOk={okOld} tag={oldInfo?.TagName} isNewerFor090={oldInfo?.IsNewer} assetSize={oldInfo?.AssetSize} err={errOld}");
+
+            if (okOld && oldInfo is not null && !string.IsNullOrWhiteSpace(oldInfo.DownloadUrl))
+            {
+                string sandboxDir = Path.Combine(Path.GetTempPath(), $"RavenHud-update-sandbox-{Guid.NewGuid():N}");
+                Directory.CreateDirectory(sandboxDir);
+                File.WriteAllText(Path.Combine(sandboxDir, "RavenHud.exe"), "old-placeholder");
+                try
+                {
+                    (bool stageOk, string stageErr) = await UpdateService.DownloadAndStageUpdateAsync(
+                        oldInfo,
+                        sandboxDir,
+                        Path.Combine(sandboxDir, "RavenHud.exe"),
+                        waitPid: 0,
+                        launchScript: false,
+                        progress: null);
+                    long replacedSize = File.Exists(Path.Combine(sandboxDir, "RavenHud.exe"))
+                        ? new FileInfo(Path.Combine(sandboxDir, "RavenHud.exe")).Length
+                        : 0;
+                    bool hasRuJson = File.Exists(Path.Combine(sandboxDir, "recognition", "perk-names-ru.json"));
+                    lines.Add($"sandboxSwapOk={stageOk} replacedExeBytes={replacedSize} hasRuJson={hasRuJson} err={stageErr}");
+                }
+                finally
+                {
+                    try { Directory.Delete(sandboxDir, recursive: true); } catch { }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            lines.Add($"ERROR: {ex}");
+        }
+
+        File.WriteAllLines(reportPath, lines, Encoding.UTF8);
+        Close();
+    }
+
+    private async void CheckUpdatesClick(object sender, RoutedEventArgs e)
+    {
+        if (latestUpdateInfo is not null && latestUpdateInfo.IsNewer)
+        {
+            ShowUpdateDialog(latestUpdateInfo);
+            return;
+        }
+        await CheckForUpdatesAsync(silentIfUpToDate: false);
+    }
+
+    private async Task CheckForUpdatesAsync(bool silentIfUpToDate)
+    {
+        updateCts?.Cancel();
+        updateCts = new CancellationTokenSource();
+        CancellationToken ct = updateCts.Token;
+
+        string prevLabel = UpdateButton.Content?.ToString() ?? "Проверить обновления";
+        if (!silentIfUpToDate)
+        {
+            UpdateButton.IsEnabled = false;
+            UpdateButton.Content = "Проверка…";
+        }
+
+        (bool ok, UpdateInfo? info, string err) = await UpdateService.CheckForUpdateAsync(ct: ct);
+        if (ct.IsCancellationRequested)
+            return;
+
+        UpdateButton.IsEnabled = true;
+
+        if (!ok || info is null)
+        {
+            UpdateButton.Content = prevLabel;
+            if (!silentIfUpToDate)
+                MessageBox.Show(this, $"Не удалось проверить обновления:\n{err}", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        latestUpdateInfo = info;
+        if (info.IsNewer)
+        {
+            UpdateButton.Content = $"Доступна {info.TagName}";
+            UpdateButton.Background = new SolidColorBrush(Color.FromRgb(56, 46, 36));
+            UpdateButton.BorderBrush = new SolidColorBrush(Color.FromRgb(128, 100, 66));
+            UpdateButton.Foreground = new SolidColorBrush(Color.FromRgb(234, 214, 178));
+            ShowUpdateDialog(info);
+        }
+        else
+        {
+            UpdateButton.Content = "Проверить обновления";
+            if (!silentIfUpToDate)
+                ShowUpdateDialog(info);
+        }
+    }
+
+    private void ShowUpdateDialog(UpdateInfo info)
+    {
+        UpdateWindow dlg = new(info, onUpdaterLaunched: () => Dispatcher.InvokeAsync(Close))
+        {
+            Owner = this
+        };
+        dlg.ShowDialog();
     }
 
     private async Task RunNativeBenchmarkAsync(string dirPath, string labelsPath, string reportPath)
