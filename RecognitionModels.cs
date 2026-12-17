@@ -36,9 +36,23 @@ internal sealed record PerkSlot(
     string? TemplateId,
     double Score)
 {
+    private static readonly string[] CanonicalAliasNames =
+    [
+        "Decisive Strike",
+        "Sole Survivor",
+        "Object of Obsession"
+    ];
+
+    public string? CanonicalAlias => State == PerkSlotState.Candidate
+        ? CanonicalAliasNames.FirstOrDefault(c => CandidateNames.Contains(c, StringComparer.OrdinalIgnoreCase))
+        : null;
+
+    public bool IsSamePerkAlias => CanonicalAlias is not null;
+
     public string FormatTitle(Func<string, string>? translate) => State switch
     {
         PerkSlotState.Perk when !string.IsNullOrWhiteSpace(Name) => translate?.Invoke(Name) ?? Name,
+        PerkSlotState.Candidate when CanonicalAlias is not null => translate?.Invoke(CanonicalAlias) ?? CanonicalAlias,
         PerkSlotState.Candidate when CandidateNames.Length > 0 => string.Join(" / ", CandidateNames.Select(n => translate?.Invoke(n) ?? n)),
         PerkSlotState.Empty => "Пусто",
         PerkSlotState.Unknown => "?",
@@ -48,6 +62,7 @@ internal sealed record PerkSlot(
     public string FormatShortLabel(Func<string, string>? translate) => State switch
     {
         PerkSlotState.Perk when !string.IsNullOrWhiteSpace(Name) => Abbreviate(translate?.Invoke(Name) ?? Name),
+        PerkSlotState.Candidate when CanonicalAlias is not null => Abbreviate(translate?.Invoke(CanonicalAlias) ?? CanonicalAlias),
         PerkSlotState.Candidate when CandidateNames.Length > 0 => Abbreviate(translate?.Invoke(CandidateNames[0]) ?? CandidateNames[0]) + "?",
         PerkSlotState.Empty => "—",
         PerkSlotState.Unknown => "?",
@@ -69,7 +84,18 @@ internal sealed record PerkSlot(
     }
 }
 
-internal sealed record PlayerRow(int RowNumber, bool Inferred, PerkSlot[] Slots);
+internal sealed record PlayerRow(
+    int RowNumber,
+    bool Inferred,
+    PerkSlot[] Slots,
+    string? CharacterName = null,
+    string? PlayerName = null);
+
+internal sealed record NormalizedFrameData(
+    byte[] Bgra,
+    int Width,
+    int Height,
+    (int RowNumber, int Rx, int Ry)[] RowAnchors);
 
 internal sealed record TeamSnapshot(
     bool IsDemo,
@@ -79,6 +105,14 @@ internal sealed record TeamSnapshot(
     PlayerRow[] Rows,
     DateTime? UpdatedAt = null)
 {
+    private static readonly (string Character, string Player)[] DemoIdentities =
+    [
+        ("Felix Richter", "Straze"),
+        ("Vittorio Toscano", "Player 2"),
+        ("Meg Thomas", "Player 3"),
+        ("Sable Ward", "Player 4")
+    ];
+
     public static TeamSnapshot Demo { get; } = new(
         IsDemo: true,
         StateKind: LiveStateKind.Demo,
@@ -87,7 +121,9 @@ internal sealed record TeamSnapshot(
         Rows: Enumerable.Range(1, 4).Select(row => new PlayerRow(
             row,
             Inferred: false,
-            Slots: Enumerable.Range(0, 4).Select(_ => new PerkSlot(PerkSlotState.Demo, null, [], null, 0)).ToArray()
+            Slots: Enumerable.Range(0, 4).Select(_ => new PerkSlot(PerkSlotState.Demo, null, [], null, 0)).ToArray(),
+            CharacterName: DemoIdentities[row - 1].Character,
+            PlayerName: DemoIdentities[row - 1].Player
         )).ToArray());
 
     public static TeamSnapshot Waiting(string reason) => new(
@@ -112,7 +148,8 @@ internal sealed record RecognitionOutcome(
     string StatusText,
     TeamSnapshot? Snapshot,
     long ElapsedMs = 0,
-    string? ErrorText = null);
+    string? ErrorText = null,
+    NormalizedFrameData? NormalizedFrame = null);
 
 internal sealed class UserSettings
 {
@@ -135,6 +172,7 @@ internal sealed class UserSettings
     public bool HideOnFocusLoss { get; set; } = true;
     public bool RussianPerkNames { get; set; } = true;
     public bool HighlightKeyPerks { get; set; } = true;
+    public string PlayerLabelMode { get; set; } = "Both";
     public bool MinimizeToTray { get; set; } = true;
     public string HotKey { get; set; } = "Ctrl+Shift+H";
     public string? AssetsDir { get; set; }

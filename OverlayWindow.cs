@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -21,7 +22,8 @@ internal readonly record struct OverlayStyleOptions(
     string Theme,
     bool HideHeader,
     bool ShowPerkSummary,
-    bool DragMode);
+    bool DragMode,
+    string PlayerLabelMode = "Both");
 
 internal sealed class OverlayWindow : Window
 {
@@ -67,6 +69,7 @@ internal sealed class OverlayWindow : Window
     private bool? currentClickThrough;
     private bool dragModeActive;
 
+    internal bool IsDragging { get; private set; }
     public event Action<Point>? PositionDragged;
 
     internal OverlayWindow()
@@ -102,7 +105,7 @@ internal sealed class OverlayWindow : Window
         dragModeActive = opts.DragMode;
         SetClickThrough(!opts.DragMode);
 
-        string newKey = $"{opts.Cards}|{opts.IconSize:0}|{opts.FontSize:0.0}|{opts.Theme}|{opts.HideHeader}|{opts.ShowPerkSummary}|{opts.DragMode}";
+        string newKey = $"{opts.Cards}|{opts.IconSize:0}|{opts.FontSize:0.0}|{opts.Theme}|{opts.HideHeader}|{opts.ShowPerkSummary}|{opts.DragMode}|{opts.PlayerLabelMode}";
         if (layoutKey != newKey)
         {
             layoutKey = newKey;
@@ -235,6 +238,7 @@ internal sealed class OverlayWindow : Window
         if (!dragModeActive || e.ChangedButton != MouseButton.Left)
             return;
 
+        IsDragging = true;
         try
         {
             DragMove();
@@ -244,6 +248,10 @@ internal sealed class OverlayWindow : Window
         }
         catch
         {
+        }
+        finally
+        {
+            IsDragging = false;
         }
     }
 
@@ -361,12 +369,15 @@ internal sealed class OverlayWindow : Window
     private Border BuildPlayer(PlayerRow playerRow, int visualIndex, OverlayStyleOptions opts)
     {
         StackPanel row = new() { Orientation = opts.Cards ? Orientation.Vertical : Orientation.Horizontal };
-        string rowTitle = opts.Cards ? $"Игрок {playerRow.RowNumber}" : $"{playerRow.RowNumber:00}";
-        double rowLabelFont = Math.Clamp(opts.FontSize > 0 ? opts.FontSize + 1.5 : 10.5, 10, 14);
-        TextBlock label = Label(rowTitle, playerRow.Inferred ? "#B8B2A8" : (opts.Theme == "Contrast" ? "#FFFFFF" : "#E7E1D8"), rowLabelFont, FontWeights.SemiBold);
-        label.Margin = opts.Cards ? new Thickness(0, 0, 0, 5) : new Thickness(0, 0, 9, 0);
-        label.VerticalAlignment = VerticalAlignment.Center;
-        row.Children.Add(label);
+        double boxSize = Math.Clamp(opts.IconSize, 24, 64);
+        bool showText = opts.FontSize >= 6;
+        double colWidth = showText
+            ? Math.Max(boxSize + (currentSnapshot.IsDemo ? 8 : 10), Math.Round(opts.FontSize * (currentSnapshot.IsDemo ? 6.4 : 6.8)))
+            : boxSize;
+        double slotsWidth = playerRow.Slots.Length * colWidth + Math.Max(0, playerRow.Slots.Length - 1) * 4;
+
+        UIElement headerElement = BuildPlayerLabel(playerRow, opts, slotsWidth);
+        row.Children.Add(headerElement);
 
         StackPanel slots = new() { Orientation = Orientation.Horizontal };
         for (int slotIndex = 0; slotIndex < playerRow.Slots.Length; slotIndex++)
@@ -402,11 +413,126 @@ internal sealed class OverlayWindow : Window
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(5)
         };
+        string rowIdentity = FormatPlayerIdentityPlain(playerRow, opts.PlayerLabelMode);
         string summary = currentSnapshot.IsDemo
-            ? $"Игрок {playerRow.RowNumber}, четыре тестовых слота"
-            : $"Игрок {playerRow.RowNumber}: {string.Join(", ", playerRow.Slots.Select(s => s.FormatTitle(nameTranslator)))}";
+            ? $"{rowIdentity}, четыре тестовых слота"
+            : $"{rowIdentity}: {string.Join(", ", playerRow.Slots.Select(s => s.FormatTitle(nameTranslator)))}";
         AutomationProperties.SetName(card, summary);
         return card;
+    }
+
+    private static UIElement BuildPlayerLabel(PlayerRow playerRow, OverlayStyleOptions opts, double slotsWidth)
+    {
+        double rowLabelFont = Math.Clamp(opts.FontSize > 0 ? opts.FontSize + 1.5 : 10.5, 10, 14);
+        string primaryHex = playerRow.Inferred ? "#B8B2A8" : (opts.Theme == "Contrast" ? "#FFFFFF" : "#E7E1D8");
+        string secondaryHex = opts.Theme == "Contrast" ? "#CFC9BE" : "#A6A097";
+        string mode = opts.PlayerLabelMode ?? "Both";
+
+        bool hasChar = !string.IsNullOrWhiteSpace(playerRow.CharacterName);
+        bool hasNick = !string.IsNullOrWhiteSpace(playerRow.PlayerName);
+
+        if (string.Equals(mode, "Number", StringComparison.OrdinalIgnoreCase) || (!hasChar && !hasNick))
+        {
+            string fallbackTitle = opts.Cards ? $"Игрок {playerRow.RowNumber}" : $"{playerRow.RowNumber:00}";
+            TextBlock numLabel = Label(fallbackTitle, primaryHex, rowLabelFont, FontWeights.SemiBold);
+            numLabel.Margin = opts.Cards ? new Thickness(0, 0, 0, 5) : new Thickness(0, 0, 9, 0);
+            numLabel.VerticalAlignment = VerticalAlignment.Center;
+            return numLabel;
+        }
+
+        string primaryText;
+        string? secondaryText = null;
+        if (string.Equals(mode, "Character", StringComparison.OrdinalIgnoreCase))
+        {
+            primaryText = hasChar ? playerRow.CharacterName! : (hasNick ? playerRow.PlayerName! : $"Игрок {playerRow.RowNumber}");
+        }
+        else if (string.Equals(mode, "Player", StringComparison.OrdinalIgnoreCase))
+        {
+            primaryText = hasNick ? playerRow.PlayerName! : (hasChar ? playerRow.CharacterName! : $"Игрок {playerRow.RowNumber}");
+        }
+        else // "Both"
+        {
+            if (hasChar && hasNick)
+            {
+                primaryText = playerRow.CharacterName!;
+                secondaryText = playerRow.PlayerName!;
+            }
+            else
+            {
+                primaryText = hasChar ? playerRow.CharacterName! : playerRow.PlayerName!;
+            }
+        }
+
+        if (opts.Cards)
+        {
+            TextBlock tb = new()
+            {
+                FontSize = rowLabelFont,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = Math.Max(80, slotsWidth),
+                Margin = new Thickness(0, 0, 0, 5),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            tb.Inlines.Add(new Run(primaryText) { Foreground = Ink(primaryHex), FontWeight = FontWeights.SemiBold });
+            if (!string.IsNullOrWhiteSpace(secondaryText))
+                tb.Inlines.Add(new Run($" · {secondaryText}") { Foreground = Ink(secondaryHex), FontWeight = FontWeights.Normal });
+            return tb;
+        }
+
+        // Column layout: compact fixed-width left identity block
+        double colLabelWidth = Math.Clamp(Math.Round(rowLabelFont * 10.5), 96, 134);
+        if (!string.IsNullOrWhiteSpace(secondaryText))
+        {
+            StackPanel sp = new()
+            {
+                Width = colLabelWidth,
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            sp.Children.Add(new TextBlock
+            {
+                Text = primaryText,
+                Foreground = Ink(primaryHex),
+                FontSize = rowLabelFont,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            sp.Children.Add(new TextBlock
+            {
+                Text = secondaryText,
+                Foreground = Ink(secondaryHex),
+                FontSize = Math.Max(8.5, rowLabelFont - 1.5),
+                FontWeight = FontWeights.Normal,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 1, 0, 0)
+            });
+            return sp;
+        }
+
+        return new TextBlock
+        {
+            Text = primaryText,
+            Foreground = Ink(primaryHex),
+            FontSize = rowLabelFont,
+            FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Width = colLabelWidth,
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+    }
+
+    private static string FormatPlayerIdentityPlain(PlayerRow row, string mode)
+    {
+        if (string.Equals(mode, "Number", StringComparison.OrdinalIgnoreCase))
+            return $"Игрок {row.RowNumber}";
+        if (string.Equals(mode, "Character", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(row.CharacterName))
+            return row.CharacterName!;
+        if (string.Equals(mode, "Player", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(row.PlayerName))
+            return row.PlayerName!;
+        if (!string.IsNullOrWhiteSpace(row.CharacterName) && !string.IsNullOrWhiteSpace(row.PlayerName))
+            return $"{row.CharacterName} ({row.PlayerName})";
+        return row.CharacterName ?? row.PlayerName ?? $"Игрок {row.RowNumber}";
     }
 
     private static StackPanel BuildDemoTile(int player, int slot, OverlayStyleOptions opts)
@@ -470,20 +596,23 @@ internal sealed class OverlayWindow : Window
         bool showText = opts.FontSize >= 6;
         double colWidth = showText ? Math.Max(boxSize + 10, Math.Round(opts.FontSize * 6.8)) : boxSize;
 
-        string bgColor = slot.State switch
-        {
-            PerkSlotState.Perk => "#3B2848",
-            PerkSlotState.Candidate => "#4B3B22",
-            PerkSlotState.Empty => "#1F2226",
-            _ => "#292C31"
-        };
-        string borderColor = slot.State switch
-        {
-            PerkSlotState.Perk => opts.Theme == "Contrast" ? "#B8D9B5F5" : "#88C79EE6",
-            PerkSlotState.Candidate => "#B8EFC388",
-            PerkSlotState.Empty => "#30FFFFFF",
-            _ => "#48FFFFFF"
-        };
+        bool looksLikeConfirmedPerk = slot.State == PerkSlotState.Perk || slot.IsSamePerkAlias;
+        string bgColor = looksLikeConfirmedPerk
+            ? "#3B2848"
+            : slot.State switch
+            {
+                PerkSlotState.Candidate => "#4B3B22",
+                PerkSlotState.Empty => "#1F2226",
+                _ => "#292C31"
+            };
+        string borderColor = looksLikeConfirmedPerk
+            ? (opts.Theme == "Contrast" ? "#B8D9B5F5" : "#88C79EE6")
+            : slot.State switch
+            {
+                PerkSlotState.Candidate => "#B8EFC388",
+                PerkSlotState.Empty => "#30FFFFFF",
+                _ => "#48FFFFFF"
+            };
 
         UIElement visual;
         string? iconPath = slot.State is PerkSlotState.Perk or PerkSlotState.Candidate
@@ -566,16 +695,17 @@ internal sealed class OverlayWindow : Window
             TextBlock caption = new()
             {
                 Text = slot.FormatShortLabel(nameTranslator),
-                Foreground = Ink(slot.State switch
-                {
-                    PerkSlotState.Perk => opts.Theme == "Contrast" ? "#FFFFFF" : "#ECE6DD",
-                    PerkSlotState.Candidate => "#EFC388",
-                    _ => "#9A958E"
-                }),
+                Foreground = Ink(looksLikeConfirmedPerk
+                    ? (opts.Theme == "Contrast" ? "#FFFFFF" : "#ECE6DD")
+                    : slot.State switch
+                    {
+                        PerkSlotState.Candidate => "#EFC388",
+                        _ => "#9A958E"
+                    }),
                 FontSize = opts.FontSize,
                 LineHeight = lh,
                 LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-                FontWeight = slot.State == PerkSlotState.Perk ? FontWeights.Medium : FontWeights.Normal,
+                FontWeight = looksLikeConfirmedPerk ? FontWeights.Medium : FontWeights.Normal,
                 TextAlignment = TextAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
                 TextTrimming = TextTrimming.CharacterEllipsis,

@@ -38,6 +38,7 @@ internal sealed class MapOverlayWindow : Window
     private bool? currentClickThrough;
     private bool dragModeActive;
 
+    internal bool IsDragging { get; private set; }
     public event Action<Point>? PositionDragged;
 
     internal MapOverlayWindow()
@@ -191,6 +192,7 @@ internal sealed class MapOverlayWindow : Window
         if (!dragModeActive || e.ChangedButton != MouseButton.Left)
             return;
 
+        IsDragging = true;
         try
         {
             DragMove();
@@ -200,6 +202,10 @@ internal sealed class MapOverlayWindow : Window
         }
         catch
         {
+        }
+        finally
+        {
+            IsDragging = false;
         }
     }
 

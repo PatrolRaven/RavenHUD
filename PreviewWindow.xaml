@@ -295,6 +295,11 @@
                                     </StackPanel>
                                 </Grid>
 
+                                <TextBlock Text="Подпись игроков (синхронизация OCR)" Style="{StaticResource SectionLabel}" Margin="0,0,0,5"/>
+                                <ComboBox x:Name="PlayerLabelCombo" Style="{StaticResource DarkCombo}" Margin="0,0,0,10"
+                                          SelectionChanged="PreviewChanged"
+                                          ToolTip="Автоматически считывать из Match Details имя персонажа, ник игрока или всё вместе"/>
+
                                 <CheckBox x:Name="RussianPerksCheck" Content="Названия перков на русском"
                                           IsChecked="True" FontSize="12" Margin="0,0,0,6"
                                           Checked="PerkLanguageChanged" Unchecked="PerkLanguageChanged"/>

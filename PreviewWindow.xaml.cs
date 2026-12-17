@@ -29,11 +29,20 @@ public partial class PreviewWindow : Window
         (30, "Скрывать через 30 сек")
     ];
 
+    private static readonly (string Id, string Label)[] PlayerLabelPresets =
+    [
+        ("Both", "Персонаж + ник"),
+        ("Character", "Только персонаж"),
+        ("Player", "Только ник игрока"),
+        ("Number", "Только номер (Игрок 1)")
+    ];
+
     private readonly RadioButton[] positionButtons = new RadioButton[9];
     private readonly RadioButton[] mapPositionButtons = new RadioButton[9];
     private readonly NativeRecognizer recognizer = new();
     private readonly MapCatalog mapCatalog = new();
     private readonly MapOcrService mapOcr = new();
+    private readonly PlayerOcrService playerOcr = new();
     private readonly WindowCaptureService capture = new();
     private readonly GlobalHotKey hotKey = new();
     private readonly DispatcherTimer liveTimer;
@@ -167,6 +176,11 @@ public partial class PreviewWindow : Window
         HideHeaderCheck.IsChecked = settings.HideOverlayHeader;
         MinimizeToTrayCheck.IsChecked = settings.MinimizeToTray;
         StartWithWindowsCheck.IsChecked = StartupRegistry.IsEnabled();
+
+        foreach ((string _, string label) in PlayerLabelPresets)
+            PlayerLabelCombo.Items.Add(label);
+        int plIndex = Array.FindIndex(PlayerLabelPresets, p => string.Equals(p.Id, settings.PlayerLabelMode, StringComparison.OrdinalIgnoreCase));
+        PlayerLabelCombo.SelectedIndex = plIndex >= 0 ? plIndex : 0;
 
         foreach ((int sec, string label) in AutoHidePresets)
             AutoHideCombo.Items.Add(label);
@@ -323,6 +337,11 @@ public partial class PreviewWindow : Window
                 await RunMapOcrTestAsync(args[i + 1], args[i + 2]);
                 handled = true;
             }
+            else if (args[i] == "--player-ocr-test" && i + 2 < args.Length)
+            {
+                await RunPlayerOcrTestAsync(args[i + 1], args[i + 2]);
+                handled = true;
+            }
             else if (args[i] == "--download-maps-test" && i + 1 < args.Length)
             {
                 await RunDownloadMapsTestAsync(args[i + 1]);
@@ -334,6 +353,56 @@ public partial class PreviewWindow : Window
             }
         }
         return handled;
+    }
+
+    private async Task RunPlayerOcrTestAsync(string imagePath, string reportPath)
+    {
+        List<string> lines = [];
+        try
+        {
+            lines.Add($"playerOcrAvailable={playerOcr.IsAvailable} file={Path.GetFileName(imagePath)}");
+            RecognitionOutcome outcome = await Task.Run(() => recognizer.RecognizeFile(imagePath, settings.AssetsDir));
+            lines.Add($"matchDetails={outcome.MatchDetails} elapsedMs={outcome.ElapsedMs} anchors={outcome.NormalizedFrame?.RowAnchors.Length ?? 0}");
+            if (outcome.Snapshot is not null && outcome.NormalizedFrame is not null)
+            {
+                TeamSnapshot enriched = await EnrichSnapshotWithPlayersAsync(outcome.Snapshot, outcome.NormalizedFrame);
+                foreach (PlayerRow row in enriched.Rows)
+                    lines.Add($"R{row.RowNumber}: char=\"{row.CharacterName ?? ""}\" player=\"{row.PlayerName ?? ""}\"");
+            }
+        }
+        catch (Exception ex)
+        {
+            lines.Add($"ERROR: {ex}");
+        }
+        File.WriteAllLines(reportPath, lines, Encoding.UTF8);
+        Close();
+    }
+
+    private async Task<TeamSnapshot> EnrichSnapshotWithPlayersAsync(TeamSnapshot snapshot, NormalizedFrameData? frame)
+    {
+        if (!playerOcr.IsAvailable || frame is null || frame.RowAnchors.Length == 0 || snapshot.Rows.Length == 0)
+            return snapshot;
+
+        try
+        {
+            Dictionary<int, PlayerIdentity> identities = await playerOcr.ReadPlayersFromBgraAsync(
+                frame.Bgra, frame.Width, frame.Height, frame.RowAnchors);
+            if (identities.Count == 0)
+                return snapshot;
+
+            PlayerRow[] updatedRows = snapshot.Rows.Select(r =>
+            {
+                if (identities.TryGetValue(r.RowNumber, out PlayerIdentity id))
+                    return r with { CharacterName = id.CharacterName, PlayerName = id.PlayerName };
+                return r;
+            }).ToArray();
+
+            return snapshot with { Rows = updatedRows };
+        }
+        catch
+        {
+            return snapshot;
+        }
     }
 
     private async Task RunMapOcrTestAsync(string imagePath, string reportPath)
@@ -465,7 +534,7 @@ public partial class PreviewWindow : Window
             return;
         if (MapDragModeToggle.IsChecked == true)
             MapPositionNote.Text = "Тяни карту ЛКМ, потом выключи режим";
-        else if (settings.MinimapUseCustomPos && settings.MinimapCustomX >= 0)
+        else if (settings.MinimapUseCustomPos && double.IsFinite(settings.MinimapCustomX) && double.IsFinite(settings.MinimapCustomY))
             MapPositionNote.Text = $"Своя точка: {settings.MinimapCustomX:0}, {settings.MinimapCustomY:0}";
         else
             MapPositionNote.Text = "Привязка по сетке";
@@ -679,7 +748,7 @@ public partial class PreviewWindow : Window
 
         if (DragModeToggle.IsChecked == true)
             PositionModeNote.Text = "Тяни оверлей ЛКМ, потом выключи режим";
-        else if (settings.UseCustomPosition && settings.CustomPosX >= 0)
+        else if (settings.UseCustomPosition && double.IsFinite(settings.CustomPosX) && double.IsFinite(settings.CustomPosY))
             PositionModeNote.Text = $"Своя точка: {settings.CustomPosX:0}, {settings.CustomPosY:0}";
         else
             PositionModeNote.Text = "Привязка по сетке";
@@ -751,6 +820,11 @@ public partial class PreviewWindow : Window
         return "Classic";
     }
 
+    private string SelectedPlayerLabelMode() =>
+        PlayerLabelCombo.SelectedIndex >= 0 && PlayerLabelCombo.SelectedIndex < PlayerLabelPresets.Length
+            ? PlayerLabelPresets[PlayerLabelCombo.SelectedIndex].Id
+            : "Both";
+
     private OverlayStyleOptions CurrentOverlayStyle() => new(
         Cards: Cards.IsChecked == true,
         Opacity: HudOpacity.Value / 100.0,
@@ -760,7 +834,8 @@ public partial class PreviewWindow : Window
         Theme: SelectedOverlayTheme(),
         HideHeader: HideHeaderCheck.IsChecked == true,
         ShowPerkSummary: ShowPerkSummaryCheck.IsChecked == true,
-        DragMode: DragModeToggle.IsChecked == true && ScreenOverlayToggle.IsChecked == true);
+        DragMode: DragModeToggle.IsChecked == true && ScreenOverlayToggle.IsChecked == true,
+        PlayerLabelMode: SelectedPlayerLabelMode());
 
     private async Task RunUpdateSelfTestAsync(string reportPath)
     {
@@ -1026,7 +1101,7 @@ public partial class PreviewWindow : Window
 
             nint stageHwnd = new WindowInteropHelper(stage).Handle;
             await Task.Run(() => recognizer.EnsureLoaded(settings.AssetsDir));
-            StartCaptureOnHandle(stageHwnd, stage.Title);
+            StartCaptureOnHandle(stageHwnd, stage.Title, enableScreenOverlay: false);
             await Task.Delay(400);
 
             string[] labels = ["match1_players", "match1_hud_kept", "match2_players_updated", "loading_reset", "match3_players", "scoreboard_reset"];
@@ -1300,7 +1375,7 @@ public partial class PreviewWindow : Window
         StartCaptureOnHandle(target.Handle, target.Title);
     }
 
-    private void StartCaptureOnHandle(nint hwnd, string title)
+    private void StartCaptureOnHandle(nint hwnd, string title, bool enableScreenOverlay = true)
     {
         try
         {
@@ -1308,6 +1383,8 @@ public partial class PreviewWindow : Window
             lastLiveFrameTicks = Environment.TickCount64;
             liveCaptureWasInterrupted = false;
             CaptureToggleButton.Content = "Остановить захват";
+            if (enableScreenOverlay && ScreenOverlayToggle.IsChecked != true)
+                ScreenOverlayToggle.IsChecked = true;
             ApplySnapshot(TeamSnapshot.Waiting($"Ожидание Match Details в «{title}»…"), LiveStateKind.Waiting);
             _ = Task.Run(() => recognizer.EnsureLoaded(settings.AssetsDir));
         }
@@ -1353,6 +1430,9 @@ public partial class PreviewWindow : Window
                 bool resumedAfterBreak = liveCaptureWasInterrupted;
                 liveCaptureWasInterrupted = false;
                 RecognitionOutcome outcome = recognizer.RecognizeBgra(bgra, width, height, settings.AssetsDir, "WGC");
+                TeamSnapshot? enrichedSnapshot = outcome.Snapshot;
+                if (enrichedSnapshot is not null && outcome.NormalizedFrame is not null && playerOcr.IsAvailable)
+                    enrichedSnapshot = await EnrichSnapshotWithPlayersAsync(enrichedSnapshot, outcome.NormalizedFrame);
                 MapEntry? detectedMap = null;
                 if (outcome.MatchDetails && mapOcr.IsAvailable && settings.MinimapAutoOcr)
                 {
@@ -1374,13 +1454,16 @@ public partial class PreviewWindow : Window
                     if (detectedMap is not null && detectedMap != currentMap)
                         ApplyDetectedMap(detectedMap);
 
-                    if (outcome.Snapshot is not null)
+                    if (enrichedSnapshot is not null)
                     {
-                        bool isNewData = currentSnapshot.IsDemo || currentSnapshot.Rows.Length == 0
-                                         || !string.Equals(currentSnapshot.SummaryText, outcome.Snapshot.SummaryText, StringComparison.Ordinal);
-                        ApplySnapshot(outcome.Snapshot, outcome.Snapshot.StateKind);
-                        if (isNewData && SoundOnUpdateCheck.IsChecked == true)
-                            SoftChime.Play();
+                        TeamSnapshot merged = MergeWithPreviousMatchSnapshot(currentSnapshot, enrichedSnapshot);
+                        bool isNewData = !SnapshotsHaveSameContent(currentSnapshot, merged);
+                        if (isNewData || currentSnapshot.StateKind != merged.StateKind)
+                        {
+                            ApplySnapshot(merged, merged.StateKind);
+                            if (isNewData && SoundOnUpdateCheck.IsChecked == true)
+                                SoftChime.Play();
+                        }
                     }
                     else if (outcome.Screen == ScreenKind.Loading)
                     {
@@ -1557,6 +1640,160 @@ public partial class PreviewWindow : Window
         mapOverlay.MoveTo(Scene.PointToScreen(mapOrigin), topmost: false);
     }
 
+    private static TeamSnapshot MergeWithPreviousMatchSnapshot(TeamSnapshot current, TeamSnapshot incoming)
+    {
+        if (current.IsDemo || current.Rows.Length == 0 || incoming.Rows.Length == 0)
+            return incoming;
+
+        Dictionary<int, PlayerRow> curByRow = current.Rows.ToDictionary(r => r.RowNumber);
+        Dictionary<int, PlayerRow> incByRow = incoming.Rows.ToDictionary(r => r.RowNumber);
+
+        // Detect if incoming is a genuinely different match (2+ confident slots disagree)
+        int disagreements = 0;
+        foreach ((int rowNum, PlayerRow incRow) in incByRow)
+        {
+            if (!curByRow.TryGetValue(rowNum, out PlayerRow? curRow))
+                continue;
+            int count = Math.Min(curRow.Slots.Length, incRow.Slots.Length);
+            for (int s = 0; s < count; s++)
+            {
+                PerkSlot cs = curRow.Slots[s];
+                PerkSlot ins = incRow.Slots[s];
+                if (IsConfidentSlot(cs) && IsConfidentSlot(ins) && !SameSlotIdentity(cs, ins))
+                    disagreements++;
+            }
+        }
+        if (disagreements >= 2)
+            return incoming;
+
+        // Same match: merge slot-by-slot and name-by-name so hover tooltips in Tab never erase known perks/names
+        int[] allRowNums = curByRow.Keys.Union(incByRow.Keys).OrderBy(n => n).ToArray();
+        List<PlayerRow> mergedRows = [];
+        int namedCount = 0;
+        int candidateCount = 0;
+        int emptyCount = 0;
+        int totalSlots = 0;
+
+        foreach (int rowNum in allRowNums)
+        {
+            bool hasCur = curByRow.TryGetValue(rowNum, out PlayerRow? curRow);
+            bool hasInc = incByRow.TryGetValue(rowNum, out PlayerRow? incRow);
+
+            if (hasCur && !hasInc)
+            {
+                mergedRows.Add(curRow!);
+                CountSlots(curRow!.Slots, ref namedCount, ref candidateCount, ref emptyCount, ref totalSlots);
+                continue;
+            }
+            if (!hasCur && hasInc)
+            {
+                mergedRows.Add(incRow!);
+                CountSlots(incRow!.Slots, ref namedCount, ref candidateCount, ref emptyCount, ref totalSlots);
+                continue;
+            }
+
+            int slotLen = Math.Max(curRow!.Slots.Length, incRow!.Slots.Length);
+            PerkSlot[] mergedSlots = new PerkSlot[slotLen];
+            int incKnown = incRow.Slots.Count(IsConfidentSlot);
+            int curKnown = curRow.Slots.Count(IsConfidentSlot);
+            bool rowLooksOccluded = incKnown < curKnown;
+
+            for (int s = 0; s < slotLen; s++)
+            {
+                PerkSlot? cs = s < curRow.Slots.Length ? curRow.Slots[s] : null;
+                PerkSlot? ins = s < incRow.Slots.Length ? incRow.Slots[s] : null;
+                if (cs is null) mergedSlots[s] = ins!;
+                else if (ins is null) mergedSlots[s] = cs;
+                else if (ins.State == PerkSlotState.Unknown && cs.State != PerkSlotState.Unknown)
+                    mergedSlots[s] = cs;
+                else if (IsConfidentSlot(ins) && (!IsConfidentSlot(cs) || ins.Score >= cs.Score - 0.02))
+                    mergedSlots[s] = ins;
+                else
+                    mergedSlots[s] = cs;
+            }
+
+            string? charName = PickBetterName(curRow.CharacterName, incRow.CharacterName, rowLooksOccluded);
+            string? playerName = PickBetterName(curRow.PlayerName, incRow.PlayerName, rowLooksOccluded);
+            PlayerRow mergedRow = new(rowNum, curRow.Inferred && incRow.Inferred, mergedSlots, charName, playerName);
+            mergedRows.Add(mergedRow);
+            CountSlots(mergedSlots, ref namedCount, ref candidateCount, ref emptyCount, ref totalSlots);
+        }
+
+        int resolved = namedCount + candidateCount + emptyCount;
+        bool lowConf = resolved < (int)Math.Ceiling(totalSlots * 0.75);
+        LiveStateKind stateKind = lowConf ? LiveStateKind.LowConfidence : LiveStateKind.Ready;
+        DateTime ts = incoming.UpdatedAt ?? DateTime.Now;
+        string details = $"{namedCount}/{totalSlots} перков";
+        if (candidateCount > 0) details += $" · {candidateCount} общ.";
+        if (emptyCount > 0) details += $" · {emptyCount} пуст.";
+        string badge = lowConf
+            ? $"НИЗК. УВЕР. · {namedCount}/{totalSlots} · {ts:HH:mm:ss}"
+            : $"{namedCount}/{totalSlots} · {ts:HH:mm:ss}";
+        string status = lowConf
+            ? $"Низкая уверенность ({details})"
+            : $"Обновлено {ts:HH:mm:ss} · {details}";
+
+        return new TeamSnapshot(false, stateKind, badge, status, mergedRows.ToArray(), ts);
+    }
+
+    private static bool IsConfidentSlot(PerkSlot s) => s.State is PerkSlotState.Perk or PerkSlotState.Candidate;
+
+    private static bool SameSlotIdentity(PerkSlot a, PerkSlot b)
+    {
+        if (a.State != b.State) return false;
+        if (a.State == PerkSlotState.Perk)
+            return string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+        if (a.State == PerkSlotState.Candidate)
+            return string.Equals(a.TemplateId, b.TemplateId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(a.CanonicalAlias, b.CanonicalAlias, StringComparison.OrdinalIgnoreCase);
+        return true;
+    }
+
+    private static string? PickBetterName(string? existing, string? incoming, bool rowLooksOccluded)
+    {
+        if (string.IsNullOrWhiteSpace(existing))
+            return string.IsNullOrWhiteSpace(incoming) ? null : incoming;
+        if (string.IsNullOrWhiteSpace(incoming))
+            return existing;
+        if (rowLooksOccluded)
+            return existing;
+        return incoming.Length >= existing.Length ? incoming : existing;
+    }
+
+    private static void CountSlots(PerkSlot[] slots, ref int named, ref int cand, ref int empty, ref int total)
+    {
+        foreach (PerkSlot s in slots)
+        {
+            total++;
+            if (s.State == PerkSlotState.Perk || s.IsSamePerkAlias) named++;
+            else if (s.State == PerkSlotState.Candidate) cand++;
+            else if (s.State == PerkSlotState.Empty) empty++;
+        }
+    }
+
+    private static bool SnapshotsHaveSameContent(TeamSnapshot a, TeamSnapshot b)
+    {
+        if (a.IsDemo != b.IsDemo || a.Rows.Length != b.Rows.Length)
+            return false;
+        for (int i = 0; i < a.Rows.Length; i++)
+        {
+            PlayerRow ra = a.Rows[i];
+            PlayerRow rb = b.Rows[i];
+            if (ra.RowNumber != rb.RowNumber
+                || !string.Equals(ra.CharacterName, rb.CharacterName, StringComparison.Ordinal)
+                || !string.Equals(ra.PlayerName, rb.PlayerName, StringComparison.Ordinal)
+                || ra.Slots.Length != rb.Slots.Length)
+                return false;
+            for (int s = 0; s < ra.Slots.Length; s++)
+            {
+                if (ra.Slots[s].State != rb.Slots[s].State
+                    || !string.Equals(ra.Slots[s].Name, rb.Slots[s].Name, StringComparison.Ordinal))
+                    return false;
+            }
+        }
+        return true;
+    }
+
     private void PositionOverlayOnScreenOrTargetWindow()
     {
         if (overlay is null)
@@ -1565,15 +1802,11 @@ public partial class PreviewWindow : Window
         int autoHideSec = AutoHideCombo.SelectedIndex >= 0 && AutoHideCombo.SelectedIndex < AutoHidePresets.Length
             ? AutoHidePresets[AutoHideCombo.SelectedIndex].Seconds
             : 0;
-        if (autoHideSec > 0 && DragModeToggle.IsChecked != true && !currentSnapshot.IsDemo && lastSnapshotUpdateTicks > 0)
-        {
-            if (Environment.TickCount64 - lastSnapshotUpdateTicks > autoHideSec * 1000L)
-            {
-                overlay.Hide();
-                mapOverlay?.Hide();
-                return;
-            }
-        }
+        bool autoHidePerks = autoHideSec > 0
+            && DragModeToggle.IsChecked != true
+            && !currentSnapshot.IsDemo
+            && lastSnapshotUpdateTicks > 0
+            && Environment.TickCount64 - lastSnapshotUpdateTicks > autoHideSec * 1000L;
 
         DpiScale previewDpi = VisualTreeHelper.GetDpi(this);
         double targetScaleX = previewDpi.DpiScaleX;
@@ -1582,7 +1815,8 @@ public partial class PreviewWindow : Window
 
         if (capture.IsCapturing && WindowCaptureService.IsWindowAlive(capture.TargetHandle))
         {
-            bool draggingAny = DragModeToggle.IsChecked == true || MapDragModeToggle.IsChecked == true;
+            bool draggingAny = DragModeToggle.IsChecked == true || MapDragModeToggle.IsChecked == true
+                || overlay.IsDragging || (mapOverlay?.IsDragging ?? false);
             if (!draggingAny && (WindowCaptureService.IsWindowMinimized(capture.TargetHandle)
                 || (HideOnFocusLossCheck.IsChecked == true && !WindowCaptureService.IsWindowFocused(capture.TargetHandle))))
             {
@@ -1612,28 +1846,40 @@ public partial class PreviewWindow : Window
         double dipHeight = physicalBounds.Height / targetScaleY;
         double margin = 24;
         Size available = new(Math.Max(100, dipWidth - 2 * margin), Math.Max(100, dipHeight - 2 * margin));
-        Size panel = overlay.UpdatePanel(CurrentOverlayStyle(), available);
 
-        Point physical;
-        bool customInBounds = settings.UseCustomPosition
-            && settings.CustomPosX >= physicalBounds.Left - 80
-            && settings.CustomPosX < physicalBounds.Right - 40
-            && settings.CustomPosY >= physicalBounds.Top - 40
-            && settings.CustomPosY < physicalBounds.Bottom - 40;
-        if (customInBounds)
+        if (autoHidePerks)
         {
-            physical = new Point(settings.CustomPosX, settings.CustomPosY);
+            overlay.Hide();
         }
-        else
+        else if (!overlay.IsDragging)
         {
-            double dipX = margin + (available.Width - panel.Width) * (position % 3) / 2;
-            double dipY = margin + (available.Height - panel.Height) * (position / 3) / 2;
-            physical = new Point(physicalBounds.Left + dipX * targetScaleX, physicalBounds.Top + dipY * targetScaleY);
-        }
+            Size panel = overlay.UpdatePanel(CurrentOverlayStyle(), available);
+            double panelPhysW = panel.Width * targetScaleX;
+            double panelPhysH = panel.Height * targetScaleY;
 
-        if (!overlay.IsVisible)
-            overlay.Show();
-        overlay.MoveTo(physical, topmost: true);
+            Point physical;
+            bool customInBounds = settings.UseCustomPosition
+                && settings.CustomPosX >= physicalBounds.Left - 80
+                && settings.CustomPosX < physicalBounds.Right - 40
+                && settings.CustomPosY >= physicalBounds.Top - 40
+                && settings.CustomPosY < physicalBounds.Bottom - 40;
+            if (customInBounds)
+            {
+                double clampedX = Math.Clamp(settings.CustomPosX, physicalBounds.Left, Math.Max(physicalBounds.Left, physicalBounds.Right - panelPhysW));
+                double clampedY = Math.Clamp(settings.CustomPosY, physicalBounds.Top, Math.Max(physicalBounds.Top, physicalBounds.Bottom - panelPhysH));
+                physical = new Point(clampedX, clampedY);
+            }
+            else
+            {
+                double dipX = margin + Math.Max(0, available.Width - panel.Width) * (position % 3) / 2;
+                double dipY = margin + Math.Max(0, available.Height - panel.Height) * (position / 3) / 2;
+                physical = new Point(physicalBounds.Left + dipX * targetScaleX, physicalBounds.Top + dipY * targetScaleY);
+            }
+
+            if (!overlay.IsVisible)
+                overlay.Show();
+            overlay.MoveTo(physical, topmost: true);
+        }
 
         if (mapOverlay is not null)
         {
@@ -1641,9 +1887,12 @@ public partial class PreviewWindow : Window
             {
                 mapOverlay.Hide();
             }
-            else
+            else if (!mapOverlay.IsDragging)
             {
                 Size mapPanel = mapOverlay.UpdateMap(CurrentMapOverlayOptions());
+                double mapPhysW = mapPanel.Width * targetScaleX;
+                double mapPhysH = mapPanel.Height * targetScaleY;
+
                 Point mapPhysical;
                 bool mapCustomInBounds = settings.MinimapUseCustomPos
                     && settings.MinimapCustomX >= physicalBounds.Left - 80
@@ -1652,7 +1901,9 @@ public partial class PreviewWindow : Window
                     && settings.MinimapCustomY < physicalBounds.Bottom - 40;
                 if (mapCustomInBounds)
                 {
-                    mapPhysical = new Point(settings.MinimapCustomX, settings.MinimapCustomY);
+                    double clampedX = Math.Clamp(settings.MinimapCustomX, physicalBounds.Left, Math.Max(physicalBounds.Left, physicalBounds.Right - mapPhysW));
+                    double clampedY = Math.Clamp(settings.MinimapCustomY, physicalBounds.Top, Math.Max(physicalBounds.Top, physicalBounds.Bottom - mapPhysH));
+                    mapPhysical = new Point(clampedX, clampedY);
                 }
                 else
                 {
@@ -1685,6 +1936,7 @@ public partial class PreviewWindow : Window
         HideOnFocusLossCheck.IsChecked = true;
         SoundOnUpdateCheck.IsChecked = false;
         AutoHideCombo.SelectedIndex = 0;
+        PlayerLabelCombo.SelectedIndex = 0;
         RussianPerksCheck.IsChecked = true;
         HighlightKeyPerksCheck.IsChecked = true;
         ShowPerkSummaryCheck.IsChecked = true;
@@ -1772,6 +2024,7 @@ public partial class PreviewWindow : Window
 
             if (outcome.Snapshot is not null)
             {
+                TeamSnapshot snapshot = await EnrichSnapshotWithPlayersAsync(outcome.Snapshot, outcome.NormalizedFrame);
                 if (mapOcr.IsAvailable && MapAutoOcrCheck.IsChecked == true)
                 {
                     string ocrText = await mapOcr.ReadMapStripFromFileAsync(imagePath);
@@ -1779,7 +2032,7 @@ public partial class PreviewWindow : Window
                     if (detected is not null)
                         ApplyDetectedMap(detected);
                 }
-                ApplySnapshot(outcome.Snapshot, outcome.Snapshot.StateKind);
+                ApplySnapshot(snapshot, snapshot.StateKind);
             }
             else if (outcome.Screen is ScreenKind.Loading or ScreenKind.LobbyOrSummary && !currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
             {
@@ -1948,6 +2201,7 @@ public partial class PreviewWindow : Window
         settings.HideOnFocusLoss = HideOnFocusLossCheck.IsChecked == true;
         settings.RussianPerkNames = RussianPerksCheck.IsChecked == true;
         settings.HighlightKeyPerks = HighlightKeyPerksCheck.IsChecked == true;
+        settings.PlayerLabelMode = SelectedPlayerLabelMode();
         settings.MinimizeToTray = MinimizeToTrayCheck.IsChecked == true;
         if (HotKeyCombo.SelectedIndex >= 0 && HotKeyCombo.SelectedIndex < GlobalHotKey.Presets.Length)
             settings.HotKey = GlobalHotKey.Presets[HotKeyCombo.SelectedIndex].Id;

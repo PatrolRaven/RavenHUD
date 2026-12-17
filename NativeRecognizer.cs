@@ -284,6 +284,7 @@ internal sealed class NativeRecognizer
                 foundRows.Where(r => Agrees(origin, r)).ToDictionary(r => r.rowIndex);
 
             List<PlayerRow> playerRows = [];
+            List<(int RowNumber, int Rx, int Ry)> rowAnchors = [];
             int namedCount = 0;
             int candidateCount = 0;
             int emptyCount = 0;
@@ -311,6 +312,7 @@ internal sealed class NativeRecognizer
                     else if (slot.State == PerkSlotState.Empty) emptyCount++;
                 }
 
+                rowAnchors.Add((rowNum, rx, ry));
                 playerRows.Add(new PlayerRow(rowNum, inferred, slots));
             }
 
@@ -334,7 +336,8 @@ internal sealed class NativeRecognizer
                 : $"Обновлено {now:HH:mm:ss} · {details} ({sw.ElapsedMilliseconds} мс)";
 
             TeamSnapshot snapshot = new(false, stateKind, badge, status, playerRows.ToArray(), now);
-            return new RecognitionOutcome(true, true, ScreenKind.MatchDetails, status, snapshot, sw.ElapsedMilliseconds);
+            NormalizedFrameData normalizedFrame = new(bgra, width, height, rowAnchors.ToArray());
+            return new RecognitionOutcome(true, true, ScreenKind.MatchDetails, status, snapshot, sw.ElapsedMilliseconds, NormalizedFrame: normalizedFrame);
         }
     }
 
