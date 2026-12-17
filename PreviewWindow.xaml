@@ -209,15 +209,17 @@
                     </Grid.RowDefinitions>
 
                     <!-- Segmented Tabs -->
-                    <Border Margin="16,14,16,0" Background="#131415" BorderBrush="{StaticResource Line}"
+                    <Border Margin="14,14,14,0" Background="#131415" BorderBrush="{StaticResource Line}"
                             BorderThickness="1" CornerRadius="6" Padding="3">
-                        <UniformGrid Columns="3">
+                        <UniformGrid Columns="4">
                             <RadioButton x:Name="TabOverlay" Content="Оверлей" GroupName="SideTabs" IsChecked="True"
-                                         Style="{StaticResource SideTab}" Checked="SideTabChanged"/>
+                                         Style="{StaticResource SideTab}" Padding="3,8" FontSize="11.5" Checked="SideTabChanged"/>
+                            <RadioButton x:Name="TabMap" Content="Карта" GroupName="SideTabs"
+                                         Style="{StaticResource SideTab}" Padding="3,8" FontSize="11.5" Checked="SideTabChanged"/>
                             <RadioButton x:Name="TabCapture" Content="Захват" GroupName="SideTabs"
-                                         Style="{StaticResource SideTab}" Checked="SideTabChanged"/>
+                                         Style="{StaticResource SideTab}" Padding="3,8" FontSize="11.5" Checked="SideTabChanged"/>
                             <RadioButton x:Name="TabAssets" Content="Эталоны" GroupName="SideTabs"
-                                         Style="{StaticResource SideTab}" Checked="SideTabChanged"/>
+                                         Style="{StaticResource SideTab}" Padding="3,8" FontSize="11.5" Checked="SideTabChanged"/>
                         </UniformGrid>
                     </Border>
 
@@ -308,7 +310,94 @@
                                           Checked="PreviewChanged" Unchecked="PreviewChanged"/>
                             </StackPanel>
 
-                            <!-- TAB 2: ЗАХВАТ -->
+                            <!-- TAB 2: МИНИ-КАРТА -->
+                            <StackPanel x:Name="MapTabPanel" Visibility="Collapsed">
+                                <ToggleButton x:Name="ShowMinimapToggle" Content="Показывать мини-карту с часами"
+                                              IsChecked="True" Style="{StaticResource ToggleAction}" Margin="0,0,0,10"
+                                              Checked="MapSettingsChanged" Unchecked="MapSettingsChanged"/>
+
+                                <TextBlock Text="Карта матча (47 карт · поиск или OCR)" Style="{StaticResource SectionLabel}" Margin="0,0,0,5"/>
+                                <TextBox x:Name="MapSearchBox" Background="#222324" Foreground="{StaticResource Ink}"
+                                         BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="8,5" FontSize="12"
+                                         CaretBrush="{StaticResource Accent}" Margin="0,0,0,6"
+                                         ToolTip="Быстрый поиск по русскому или английскому названию (например: Ормонд, Coal, Мидвич)"
+                                         TextChanged="MapSearchChanged"/>
+                                <ComboBox x:Name="MapCombo" Style="{StaticResource DarkCombo}" Margin="0,0,0,10"
+                                          SelectionChanged="MapSelectionChanged"/>
+
+                                <TextBlock Text="Поворот карты / ориентиров" Style="{StaticResource SectionLabel}" Margin="0,0,0,5"/>
+                                <UniformGrid Columns="4" Margin="0,0,0,10">
+                                    <RadioButton x:Name="MapRot0" Content="0°" GroupName="MapRot" IsChecked="True"
+                                                 Style="{StaticResource Option}" Padding="4,5" FontSize="11.5" Checked="MapSettingsChanged" Margin="0,0,3,0"/>
+                                    <RadioButton x:Name="MapRot90" Content="90°" GroupName="MapRot"
+                                                 Style="{StaticResource Option}" Padding="4,5" FontSize="11.5" Checked="MapSettingsChanged" Margin="1,0,2,0"/>
+                                    <RadioButton x:Name="MapRot180" Content="180°" GroupName="MapRot"
+                                                 Style="{StaticResource Option}" Padding="4,5" FontSize="11.5" Checked="MapSettingsChanged" Margin="2,0,1,0"/>
+                                    <RadioButton x:Name="MapRot270" Content="270°" GroupName="MapRot"
+                                                 Style="{StaticResource Option}" Padding="4,5" FontSize="11.5" Checked="MapSettingsChanged" Margin="3,0,0,0"/>
+                                </UniformGrid>
+
+                                <DockPanel>
+                                    <TextBlock x:Name="MapSizeValue" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontSize="12"/>
+                                    <TextBlock Text="Размер мини-карты" Style="{StaticResource SectionLabel}" Margin="0"/>
+                                </DockPanel>
+                                <Slider x:Name="MapSizeSlider" Minimum="160" Maximum="420" Value="240" TickFrequency="10"
+                                        SmallChange="10" LargeChange="20" IsSnapToTickEnabled="True" Margin="0,1,0,8"
+                                        ValueChanged="MapSettingsChanged"/>
+
+                                <DockPanel>
+                                    <TextBlock x:Name="MapOpacityValue" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontSize="12"/>
+                                    <TextBlock Text="Прозрачность карты" Style="{StaticResource SectionLabel}" Margin="0"/>
+                                </DockPanel>
+                                <Slider x:Name="MapOpacitySlider" Minimum="30" Maximum="100" Value="88" TickFrequency="1"
+                                        SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" Margin="0,1,0,10"
+                                        ValueChanged="MapSettingsChanged"/>
+
+                                <TextBlock Text="Положение мини-карты" Style="{StaticResource SectionLabel}" Margin="0,0,0,5"/>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <UniformGrid x:Name="MapPositions" Rows="3" Columns="3" Width="114" HorizontalAlignment="Left" Margin="-2,0,0,0"/>
+                                    <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                        <ToggleButton x:Name="MapDragModeToggle" Content="Двигать мышкой"
+                                                      Style="{StaticResource ToggleAction}" Padding="7,6" FontSize="11.5"
+                                                      Checked="MapDragModeChanged" Unchecked="MapDragModeChanged"
+                                                      ToolTip="Перетащи мини-карту ЛКМ в любую точку экрана"/>
+                                        <TextBlock x:Name="MapPositionNote" Text="Привязка по сетке" FontSize="10.5"
+                                                   Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="2,5,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <CheckBox x:Name="MapAutoOcrCheck" Content="Автоопределение карты из Tab (OCR)"
+                                          IsChecked="True" FontSize="12" Margin="0,0,0,5"
+                                          Checked="MapSettingsChanged" Unchecked="MapSettingsChanged"/>
+                                <CheckBox x:Name="MapShowClockCheck" Content="Доп. циферблат 1–12 поверх картинки"
+                                          IsChecked="False" FontSize="12" Margin="0,0,0,5"
+                                          Checked="MapSettingsChanged" Unchecked="MapSettingsChanged"
+                                          ToolTip="Включай, если на твоей картинке карты нет собственных цифр часов"/>
+                                <CheckBox x:Name="MapClearOnEndCheck" Content="Очищать карту при выходе из матча"
+                                          IsChecked="False" FontSize="12" Margin="0,0,0,8"
+                                          Checked="MapSettingsChanged" Unchecked="MapSettingsChanged"/>
+
+                                <Button x:Name="DownloadMapsButton" Content="Скачать карты с часами (45 шт.)"
+                                        Style="{StaticResource Action}" HorizontalAlignment="Stretch" Padding="8,6" FontSize="11.5"
+                                        Click="DownloadMapPackClick" Margin="0,0,0,6"
+                                        ToolTip="Загружает пак 45 карт с часами (Hens333) в %LOCALAPPDATA%\RavenHud\maps"/>
+                                <UniformGrid Columns="2" Margin="0,0,0,4">
+                                    <Button Content="Своя папка…" Style="{StaticResource Action}" Padding="6,6" FontSize="11.5"
+                                            Click="PickCustomMapsFolder" Margin="0,0,3,0"
+                                            ToolTip="Указать папку со своими PNG/JPG/WEBP-картами"/>
+                                    <Button Content="Открыть папку" Style="{StaticResource Action}" Padding="6,6" FontSize="11.5"
+                                            Click="OpenCustomMapsFolder" Margin="3,0,0,0"
+                                            ToolTip="Открыть папку %LOCALAPPDATA%\RavenHud\maps в Проводнике"/>
+                                </UniformGrid>
+                                <TextBlock x:Name="MapPackStatus" Text="Встроенная схема · своих карт: 0" FontSize="10.5"
+                                           Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                            </StackPanel>
+
+                            <!-- TAB 3: ЗАХВАТ -->
                             <StackPanel x:Name="CaptureTabPanel" Visibility="Collapsed">
                                 <TextBlock Text="Окно игры (Windows Graphics Capture)" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
                                 <DockPanel Margin="0,0,0,8">

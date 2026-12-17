@@ -30,21 +30,30 @@ public partial class PreviewWindow : Window
     ];
 
     private readonly RadioButton[] positionButtons = new RadioButton[9];
+    private readonly RadioButton[] mapPositionButtons = new RadioButton[9];
     private readonly NativeRecognizer recognizer = new();
+    private readonly MapCatalog mapCatalog = new();
+    private readonly MapOcrService mapOcr = new();
     private readonly WindowCaptureService capture = new();
     private readonly GlobalHotKey hotKey = new();
     private readonly DispatcherTimer liveTimer;
     private readonly UserSettings settings;
 
     private OverlayWindow? overlay;
+    private MapOverlayWindow? mapOverlay;
     private WinForms.NotifyIcon? trayIcon;
     private FileSystemWatcher? folderWatcher;
     private CancellationTokenSource? recognitionCts;
     private CancellationTokenSource? catalogCts;
+    private CancellationTokenSource? mapPackCts;
     private CancellationTokenSource? updateCts;
     private UpdateInfo? latestUpdateInfo;
     private TeamSnapshot currentSnapshot = TeamSnapshot.Demo;
+    private MapEntry? currentMap;
+    private bool currentMapAutoDetected;
     private int position = DefaultPosition;
+    private int mapPosition = 2;
+    private bool updatingMapCombo;
     private string? frameName;
     private string? framePath;
     private string? activeWatchFolder;
@@ -96,6 +105,45 @@ public partial class PreviewWindow : Window
             positionButtons[i] = button;
             Positions.Children.Add(button);
         }
+
+        mapPosition = Math.Clamp(settings.MinimapPosition, 0, 8);
+        for (int i = 0; i < mapPositionButtons.Length; i++)
+        {
+            RadioButton mbtn = new()
+            {
+                Content = marks[i], GroupName = "MapPosition", Tag = i, IsChecked = i == mapPosition,
+                Margin = new Thickness(1.5), Padding = new Thickness(3), MinHeight = 25, FontSize = 13,
+                Style = (Style)FindResource("Option"), ToolTip = names[i]
+            };
+            AutomationProperties.SetName(mbtn, "Карта: " + names[i]);
+            mbtn.Checked += (_, _) =>
+            {
+                mapPosition = (int)mbtn.Tag;
+                if (!initializing)
+                {
+                    settings.MinimapUseCustomPos = false;
+                    MapDragModeToggle.IsChecked = false;
+                    UpdateMapPositionNote();
+                    SaveCurrentSettings();
+                    Refresh();
+                }
+            };
+            mapPositionButtons[i] = mbtn;
+            MapPositions.Children.Add(mbtn);
+        }
+
+        mapCatalog.EnsureLoaded(recognizer.FindRecognitionDir());
+        ShowMinimapToggle.IsChecked = settings.ShowMinimap;
+        MapSizeSlider.Value = Math.Clamp(settings.MinimapSize, MapSizeSlider.Minimum, MapSizeSlider.Maximum);
+        MapOpacitySlider.Value = Math.Clamp(settings.MinimapOpacity, MapOpacitySlider.Minimum, MapOpacitySlider.Maximum);
+        MapAutoOcrCheck.IsChecked = settings.MinimapAutoOcr;
+        MapShowClockCheck.IsChecked = settings.MinimapShowClock;
+        MapClearOnEndCheck.IsChecked = settings.MinimapClearOnMatchEnd;
+        SetMapRotationRadio(settings.MinimapRotation);
+        currentMap = mapCatalog.FindById(settings.SelectedMapId) ?? mapCatalog.Maps.FirstOrDefault();
+        PopulateMapCombo("");
+        UpdateMapPositionNote();
+        UpdateMapPackStatus();
 
         Cards.IsChecked = settings.CardsLayout;
         Column.IsChecked = !settings.CardsLayout;
@@ -149,6 +197,9 @@ public partial class PreviewWindow : Window
             overlay = new OverlayWindow { Owner = this };
             overlay.PositionDragged += OnOverlayPositionDragged;
             overlay.Show();
+            mapOverlay = new MapOverlayWindow { Owner = this };
+            mapOverlay.PositionDragged += OnMapPositionDragged;
+            mapOverlay.Show();
             hotKey.Attach(this);
             ApplySelectedHotKey();
             PopulateWindows();
@@ -165,6 +216,7 @@ public partial class PreviewWindow : Window
             if (!handledCli)
             {
                 _ = EnsureCatalogOnFirstRunAsync();
+                _ = EnsureMapsOnFirstRunAsync();
                 _ = CheckForUpdatesAsync(silentIfUpToDate: true);
             }
         };
@@ -176,6 +228,7 @@ public partial class PreviewWindow : Window
             hotKey.Dispose();
             recognitionCts?.Cancel();
             catalogCts?.Cancel();
+            mapPackCts?.Cancel();
             updateCts?.Cancel();
             if (trayIcon is not null)
             {
@@ -183,6 +236,7 @@ public partial class PreviewWindow : Window
                 trayIcon.Dispose();
                 trayIcon = null;
             }
+            mapOverlay?.Close();
             overlay?.Close();
         };
         LocationChanged += PreviewChanged;
@@ -264,6 +318,16 @@ public partial class PreviewWindow : Window
                 await RunUpdateSelfTestAsync(args[i + 1]);
                 handled = true;
             }
+            else if (args[i] == "--map-ocr-test" && i + 2 < args.Length)
+            {
+                await RunMapOcrTestAsync(args[i + 1], args[i + 2]);
+                handled = true;
+            }
+            else if (args[i] == "--download-maps-test" && i + 1 < args.Length)
+            {
+                await RunDownloadMapsTestAsync(args[i + 1]);
+                handled = true;
+            }
             else if (args[i] == "--minimized")
             {
                 startMinimized = true;
@@ -272,16 +336,318 @@ public partial class PreviewWindow : Window
         return handled;
     }
 
+    private async Task RunMapOcrTestAsync(string imagePath, string reportPath)
+    {
+        List<string> lines = [];
+        try
+        {
+            lines.Add($"ocrAvailable={mapOcr.IsAvailable} catalogCount={mapCatalog.Maps.Count}");
+            string raw = await mapOcr.ReadMapStripFromFileAsync(imagePath);
+            MapEntry? matched = mapCatalog.MatchFromOcrText(raw);
+            lines.Add($"file={Path.GetFileName(imagePath)}");
+            lines.Add($"ocrText={raw.Replace('\r', ' ').Replace('\n', ' ')}");
+            lines.Add($"matchedId={matched?.Id ?? "NONE"} matchedEn={matched?.NameEn ?? "NONE"} matchedRu={matched?.NameRu ?? "NONE"}");
+        }
+        catch (Exception ex)
+        {
+            lines.Add($"ERROR: {ex}");
+        }
+        File.WriteAllLines(reportPath, lines, Encoding.UTF8);
+        Close();
+    }
+
     private void SideTabChanged(object sender, RoutedEventArgs e)
     {
-        if (OverlayTabPanel is null || CaptureTabPanel is null || AssetsTabPanel is null)
+        if (OverlayTabPanel is null || MapTabPanel is null || CaptureTabPanel is null || AssetsTabPanel is null)
             return;
 
         OverlayTabPanel.Visibility = TabOverlay.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        MapTabPanel.Visibility = TabMap.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         CaptureTabPanel.Visibility = TabCapture.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         AssetsTabPanel.Visibility = TabAssets.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (TabAssets.IsChecked == true)
             RefreshAssetsReadinessUI();
+        if (TabMap.IsChecked == true)
+            UpdateMapPackStatus();
+    }
+
+    private void PopulateMapCombo(string filter)
+    {
+        updatingMapCombo = true;
+        try
+        {
+            string q = filter.Trim();
+            List<MapEntry> filtered = string.IsNullOrEmpty(q)
+                ? [.. mapCatalog.Maps]
+                : mapCatalog.Maps.Where(m =>
+                    m.NameRu.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || m.NameEn.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || m.RealmRu.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || m.RealmEn.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || m.Aliases.Any(a => a.Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
+
+            MapCombo.ItemsSource = filtered;
+            if (currentMap is not null && filtered.Contains(currentMap))
+                MapCombo.SelectedItem = currentMap;
+            else if (filtered.Count > 0)
+                MapCombo.SelectedIndex = 0;
+        }
+        finally
+        {
+            updatingMapCombo = false;
+        }
+    }
+
+    private void MapSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        if (initializing)
+            return;
+        PopulateMapCombo(MapSearchBox.Text);
+        if (MapCombo.SelectedItem is MapEntry selected && selected != currentMap)
+        {
+            currentMap = selected;
+            currentMapAutoDetected = false;
+            UpdateMapPackStatus();
+            SaveCurrentSettings();
+            Refresh();
+        }
+    }
+
+    private void MapSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (initializing || updatingMapCombo)
+            return;
+        if (MapCombo.SelectedItem is MapEntry selected)
+        {
+            currentMap = selected;
+            currentMapAutoDetected = false;
+            UpdateMapPackStatus();
+            SaveCurrentSettings();
+            Refresh();
+        }
+    }
+
+    private void MapSettingsChanged(object sender, RoutedEventArgs e)
+    {
+        if (initializing)
+            return;
+        SaveCurrentSettings();
+        Refresh();
+    }
+
+    private void MapDragModeChanged(object sender, RoutedEventArgs e)
+    {
+        if (initializing)
+            return;
+        if (MapDragModeToggle.IsChecked == true)
+        {
+            if (ShowMinimapToggle.IsChecked != true)
+                ShowMinimapToggle.IsChecked = true;
+            if (ScreenOverlayToggle.IsChecked != true)
+                ScreenOverlayToggle.IsChecked = true;
+        }
+        UpdateMapPositionNote();
+        Refresh();
+    }
+
+    private void OnMapPositionDragged(Point physicalTopLeft)
+    {
+        settings.MinimapUseCustomPos = true;
+        settings.MinimapCustomX = physicalTopLeft.X;
+        settings.MinimapCustomY = physicalTopLeft.Y;
+        UpdateMapPositionNote();
+        SaveCurrentSettings();
+    }
+
+    private void UpdateMapPositionNote()
+    {
+        if (MapPositionNote is null)
+            return;
+        if (MapDragModeToggle.IsChecked == true)
+            MapPositionNote.Text = "Тяни карту ЛКМ, потом выключи режим";
+        else if (settings.MinimapUseCustomPos && settings.MinimapCustomX >= 0)
+            MapPositionNote.Text = $"Своя точка: {settings.MinimapCustomX:0}, {settings.MinimapCustomY:0}";
+        else
+            MapPositionNote.Text = "Привязка по сетке";
+    }
+
+    private int SelectedMapRotation()
+    {
+        if (MapRot90.IsChecked == true) return 90;
+        if (MapRot180.IsChecked == true) return 180;
+        if (MapRot270.IsChecked == true) return 270;
+        return 0;
+    }
+
+    private void SetMapRotationRadio(int deg)
+    {
+        MapRot0.IsChecked = deg == 0;
+        MapRot90.IsChecked = deg == 90;
+        MapRot180.IsChecked = deg == 180;
+        MapRot270.IsChecked = deg == 270;
+    }
+
+    private async Task RunDownloadMapsTestAsync(string reportPath)
+    {
+        List<string> lines = [];
+        try
+        {
+            string dir = MapCatalog.ResolveMapsDirectory(settings.CustomMapsDir);
+            (int dl, int ex, int total) = await MapPackDownloader.EnsureHens333MapsAsync(dir, null, CancellationToken.None);
+            int matched = 0;
+            List<string> missing = [];
+            foreach (MapEntry map in mapCatalog.Maps)
+            {
+                string? img = mapCatalog.ResolveCustomMapImage(map, dir);
+                if (img is not null) matched++;
+                else missing.Add(map.Id);
+            }
+            lines.Add($"dir={dir}");
+            lines.Add($"downloaded={dl} existing={ex} total={total}");
+            lines.Add($"catalogMaps={mapCatalog.Maps.Count} matchedImages={matched} missing={string.Join(",", missing)}");
+        }
+        catch (Exception ex)
+        {
+            lines.Add($"ERROR: {ex}");
+        }
+        File.WriteAllLines(reportPath, lines, Encoding.UTF8);
+        Close();
+    }
+
+    private async Task EnsureMapsOnFirstRunAsync()
+    {
+        string dir = MapCatalog.ResolveMapsDirectory(settings.CustomMapsDir);
+        if (mapCatalog.CountCustomMapFiles(dir) >= MapPackDownloader.ExpectedCount)
+            return;
+
+        await RunMapPackDownloadAsync(isAutoStartup: true);
+    }
+
+    private async void DownloadMapPackClick(object sender, RoutedEventArgs e)
+    {
+        await RunMapPackDownloadAsync(isAutoStartup: false);
+    }
+
+    private async Task RunMapPackDownloadAsync(bool isAutoStartup)
+    {
+        string dir = MapCatalog.ResolveMapsDirectory(settings.CustomMapsDir);
+        mapPackCts?.Cancel();
+        mapPackCts = new CancellationTokenSource();
+        DownloadMapsButton.IsEnabled = false;
+        MapPackStatus.Text = "Загрузка пака карт Hens333 (45 шт.)…";
+        if (!isAutoStartup)
+            SetLiveStatus(LiveStateKind.Processing, "Загрузка карт с часами (45 шт.)…");
+
+        try
+        {
+            Progress<(int done, int total)> progress = new(p =>
+            {
+                MapPackStatus.Text = $"Загрузка карт: {p.done} / {p.total}…";
+            });
+            (int downloaded, int existing, int total) = await MapPackDownloader.EnsureHens333MapsAsync(
+                dir, progress, mapPackCts.Token);
+            mapOverlay?.ClearImageCache();
+            UpdateMapPackStatus();
+            Refresh();
+            if (!isAutoStartup)
+                SetLiveStatus(LiveStateKind.Ready, $"Карты загружены: {total} шт. (скачано {downloaded}, было {existing}).");
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateMapPackStatus();
+        }
+        catch (Exception ex)
+        {
+            MapPackStatus.Text = $"Ошибка загрузки карт: {ex.Message}";
+            if (!isAutoStartup)
+                SetLiveStatus(LiveStateKind.CaptureError, $"Ошибка загрузки карт: {ex.Message}");
+        }
+        finally
+        {
+            DownloadMapsButton.IsEnabled = true;
+        }
+    }
+
+    private void PickCustomMapsFolder(object sender, RoutedEventArgs e)
+    {
+        OpenFolderDialog picker = new()
+        {
+            Title = "Выберите папку со своими картинками карт (PNG / JPG / WEBP)"
+        };
+        string existing = MapCatalog.ResolveMapsDirectory(settings.CustomMapsDir);
+        if (Directory.Exists(existing))
+            picker.InitialDirectory = existing;
+        if (picker.ShowDialog(this) != true)
+            return;
+
+        settings.CustomMapsDir = picker.FolderName;
+        mapOverlay?.ClearImageCache();
+        SaveCurrentSettings();
+        UpdateMapPackStatus();
+        Refresh();
+    }
+
+    private void OpenCustomMapsFolder(object sender, RoutedEventArgs e)
+    {
+        string dir = MapCatalog.ResolveMapsDirectory(settings.CustomMapsDir);
+        try
+        {
+            Directory.CreateDirectory(dir);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dir) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            SetLiveStatus(LiveStateKind.CaptureError, $"Не удалось открыть папку карт: {ex.Message}");
+        }
+    }
+
+    private void UpdateMapPackStatus()
+    {
+        if (MapPackStatus is null)
+            return;
+
+        int totalCustom = mapCatalog.CountCustomMapFiles(settings.CustomMapsDir);
+        string? matchedImg = currentMap is not null ? mapCatalog.ResolveCustomMapImage(currentMap, settings.CustomMapsDir) : null;
+        if (matchedImg is not null)
+            MapPackStatus.Text = $"Своя карта активна ({Path.GetFileName(matchedImg)}) · всего файлов: {totalCustom}";
+        else if (totalCustom > 0)
+            MapPackStatus.Text = $"Встроенная схема · в папке карт {totalCustom} файлов (для этой карты не найдена)";
+        else
+            MapPackStatus.Text = "Встроенная векторная схема · можно добавить свои PNG/JPG/WEBP";
+    }
+
+    private MapOverlayOptions CurrentMapOverlayOptions()
+    {
+        string? customImg = currentMap is not null ? mapCatalog.ResolveCustomMapImage(currentMap, settings.CustomMapsDir) : null;
+        return new MapOverlayOptions(
+            Map: currentMap,
+            CustomImagePath: customImg,
+            IsAutoDetected: currentMapAutoDetected,
+            RussianNames: RussianPerksCheck.IsChecked == true,
+            Size: MapSizeSlider.Value,
+            Opacity: MapOpacitySlider.Value / 100.0,
+            RotationDegrees: SelectedMapRotation(),
+            ShowClockDial: MapShowClockCheck.IsChecked == true,
+            Theme: SelectedOverlayTheme(),
+            DragMode: MapDragModeToggle.IsChecked == true && ScreenOverlayToggle.IsChecked == true);
+    }
+
+    private void ApplyDetectedMap(MapEntry detected)
+    {
+        currentMap = detected;
+        currentMapAutoDetected = true;
+        updatingMapCombo = true;
+        try
+        {
+            if (MapCombo.ItemsSource is IEnumerable<MapEntry> items && items.Contains(detected))
+                MapCombo.SelectedItem = detected;
+        }
+        finally
+        {
+            updatingMapCombo = false;
+        }
+        UpdateMapPackStatus();
+        Refresh();
     }
 
     private void DragModeChanged(object sender, RoutedEventArgs e)
@@ -767,7 +1133,11 @@ public partial class PreviewWindow : Window
         bool screenMode = ScreenOverlayToggle.IsChecked == true;
         if (!screenMode && DragModeToggle.IsChecked == true)
             DragModeToggle.IsChecked = false;
+        if (!screenMode && MapDragModeToggle.IsChecked == true)
+            MapDragModeToggle.IsChecked = false;
         overlay.Owner = screenMode ? null : this;
+        if (mapOverlay is not null)
+            mapOverlay.Owner = screenMode ? null : this;
         Refresh();
     }
 
@@ -891,12 +1261,16 @@ public partial class PreviewWindow : Window
     private void PopulateWindows()
     {
         nint myHwnd = new WindowInteropHelper(this).Handle;
-        nint selectedHandle = (TargetWindowCombo.SelectedItem as WindowTarget)?.Handle ?? 0;
+        nint selectedHandle = capture.IsCapturing
+            ? capture.TargetHandle
+            : (TargetWindowCombo.SelectedItem as WindowTarget)?.Handle ?? 0;
         List<WindowTarget> windows = WindowCaptureService.EnumerateVisibleWindows(myHwnd);
         TargetWindowCombo.ItemsSource = windows;
 
-        WindowTarget? match = windows.FirstOrDefault(w => w.Handle == selectedHandle)
-                              ?? windows.FirstOrDefault(w => w.Title.Contains("Dead by Daylight", StringComparison.OrdinalIgnoreCase))
+        WindowTarget? dbd = WindowCaptureService.FindDeadByDaylightWindow(windows);
+        WindowTarget? match = (capture.IsCapturing ? windows.FirstOrDefault(w => w.Handle == selectedHandle) : null)
+                              ?? dbd
+                              ?? windows.FirstOrDefault(w => w.Handle == selectedHandle)
                               ?? windows.FirstOrDefault();
         if (match is not null)
             TargetWindowCombo.SelectedItem = match;
@@ -979,6 +1353,12 @@ public partial class PreviewWindow : Window
                 bool resumedAfterBreak = liveCaptureWasInterrupted;
                 liveCaptureWasInterrupted = false;
                 RecognitionOutcome outcome = recognizer.RecognizeBgra(bgra, width, height, settings.AssetsDir, "WGC");
+                MapEntry? detectedMap = null;
+                if (outcome.MatchDetails && mapOcr.IsAvailable && settings.MinimapAutoOcr)
+                {
+                    string ocrText = await mapOcr.ReadMapStripFromBgraAsync(bgra, width, height);
+                    detectedMap = mapCatalog.MatchFromOcrText(ocrText);
+                }
 
                 await Dispatcher.InvokeAsync(() =>
                 {
@@ -991,6 +1371,9 @@ public partial class PreviewWindow : Window
                         return;
                     }
 
+                    if (detectedMap is not null && detectedMap != currentMap)
+                        ApplyDetectedMap(detectedMap);
+
                     if (outcome.Snapshot is not null)
                     {
                         bool isNewData = currentSnapshot.IsDemo || currentSnapshot.Rows.Length == 0
@@ -1001,6 +1384,11 @@ public partial class PreviewWindow : Window
                     }
                     else if (outcome.Screen == ScreenKind.Loading)
                     {
+                        if (MapClearOnEndCheck.IsChecked == true)
+                        {
+                            currentMap = null;
+                            currentMapAutoDetected = false;
+                        }
                         if (!currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
                             ApplySnapshot(TeamSnapshot.Waiting("Очищено: обнаружен экран загрузки."), LiveStateKind.Waiting);
                         else
@@ -1008,6 +1396,11 @@ public partial class PreviewWindow : Window
                     }
                     else if (outcome.Screen == ScreenKind.LobbyOrSummary)
                     {
+                        if (MapClearOnEndCheck.IsChecked == true)
+                        {
+                            currentMap = null;
+                            currentMapAutoDetected = false;
+                        }
                         if (!currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
                             ApplySnapshot(TeamSnapshot.Waiting("Очищено: обнаружено лобби или итоговый экран."), LiveStateKind.Waiting);
                         else
@@ -1052,15 +1445,16 @@ public partial class PreviewWindow : Window
         else if (AutoAttachGameCheck.IsChecked == true && !initializing)
         {
             long now = Environment.TickCount64;
-            if (now - lastAutoAttachProbeTicks > 2500)
+            if (lastAutoAttachProbeTicks == 0 || now - lastAutoAttachProbeTicks > 2500)
             {
                 lastAutoAttachProbeTicks = now;
                 nint myHwnd = new WindowInteropHelper(this).Handle;
-                WindowTarget? dbd = WindowCaptureService.EnumerateVisibleWindows(myHwnd)
-                    .FirstOrDefault(w => w.Title.Contains("Dead by Daylight", StringComparison.OrdinalIgnoreCase));
+                List<WindowTarget> windows = WindowCaptureService.EnumerateVisibleWindows(myHwnd);
+                WindowTarget? dbd = WindowCaptureService.FindDeadByDaylightWindow(windows);
                 if (dbd is not null)
                 {
-                    PopulateWindows();
+                    TargetWindowCombo.ItemsSource = windows;
+                    TargetWindowCombo.SelectedItem = dbd;
                     StartCaptureOnHandle(dbd.Handle, dbd.Title);
                 }
             }
@@ -1079,6 +1473,8 @@ public partial class PreviewWindow : Window
         FontSizeValue.Text = FontSizeSlider.Value < 6 ? "Скрыт" : $"{FontSizeSlider.Value:0} px";
         ScaleValue.Text = $"{Scale.Value:0}%";
         OpacityValue.Text = $"{HudOpacity.Value:0}%";
+        MapSizeValue.Text = $"{MapSizeSlider.Value:0} px";
+        MapOpacityValue.Text = $"{MapOpacitySlider.Value:0}%";
         bool showFrame = Screenshot.IsChecked == true && FrameImage.Source is not null;
         TestBackdrop.Visibility = showFrame ? Visibility.Collapsed : Visibility.Visible;
         FrameImage.Visibility = showFrame ? Visibility.Visible : Visibility.Collapsed;
@@ -1088,6 +1484,7 @@ public partial class PreviewWindow : Window
         if (overlayHiddenByHotKey)
         {
             overlay.Hide();
+            mapOverlay?.Hide();
             return;
         }
 
@@ -1095,6 +1492,7 @@ public partial class PreviewWindow : Window
         if (!screenMode && (WindowState == WindowState.Minimized || !IsVisible))
         {
             overlay.Hide();
+            mapOverlay?.Hide();
             return;
         }
 
@@ -1116,6 +1514,7 @@ public partial class PreviewWindow : Window
         if (bounds.Width < 2 || bounds.Height < 2)
         {
             overlay.Hide();
+            mapOverlay?.Hide();
             return;
         }
 
@@ -1129,6 +1528,33 @@ public partial class PreviewWindow : Window
         if (!overlay.IsVisible)
             overlay.Show();
         overlay.MoveTo(Scene.PointToScreen(origin), topmost: false);
+
+        PositionMinimapInPreview(bounds, margin, available);
+    }
+
+    private void PositionMinimapInPreview(Rect bounds, double margin, Size available)
+    {
+        if (mapOverlay is null)
+            return;
+
+        if (ShowMinimapToggle.IsChecked != true)
+        {
+            mapOverlay.Hide();
+            return;
+        }
+
+        MapOverlayOptions mapOpts = CurrentMapOverlayOptions();
+        double previewCap = Math.Max(150, Math.Min(available.Width * 0.48, available.Height * 0.72));
+        MapOverlayOptions clampedOpts = mapOpts with { Size = Math.Min(mapOpts.Size, previewCap) };
+        Size mapPanel = mapOverlay.UpdateMap(clampedOpts);
+
+        Point mapOrigin = new(
+            bounds.X + margin + Math.Max(0, available.Width - mapPanel.Width) * (mapPosition % 3) / 2,
+            bounds.Y + margin + Math.Max(0, available.Height - mapPanel.Height) * (mapPosition / 3) / 2);
+
+        if (!mapOverlay.IsVisible)
+            mapOverlay.Show();
+        mapOverlay.MoveTo(Scene.PointToScreen(mapOrigin), topmost: false);
     }
 
     private void PositionOverlayOnScreenOrTargetWindow()
@@ -1144,38 +1570,57 @@ public partial class PreviewWindow : Window
             if (Environment.TickCount64 - lastSnapshotUpdateTicks > autoHideSec * 1000L)
             {
                 overlay.Hide();
+                mapOverlay?.Hide();
                 return;
             }
         }
 
-        DpiScale dpi = VisualTreeHelper.GetDpi(this);
+        DpiScale previewDpi = VisualTreeHelper.GetDpi(this);
+        double targetScaleX = previewDpi.DpiScaleX;
+        double targetScaleY = previewDpi.DpiScaleY;
         Rect physicalBounds;
 
         if (capture.IsCapturing && WindowCaptureService.IsWindowAlive(capture.TargetHandle))
         {
-            if (DragModeToggle.IsChecked != true && (WindowCaptureService.IsWindowMinimized(capture.TargetHandle)
+            bool draggingAny = DragModeToggle.IsChecked == true || MapDragModeToggle.IsChecked == true;
+            if (!draggingAny && (WindowCaptureService.IsWindowMinimized(capture.TargetHandle)
                 || (HideOnFocusLossCheck.IsChecked == true && !WindowCaptureService.IsWindowFocused(capture.TargetHandle))))
             {
                 overlay.Hide();
+                mapOverlay?.Hide();
                 return;
             }
 
+            double winDpi = WindowCaptureService.GetWindowDpiScale(capture.TargetHandle, previewDpi.DpiScaleX);
+            targetScaleX = targetScaleY = winDpi;
+
             if (!WindowCaptureService.TryGetWindowBounds(capture.TargetHandle, out physicalBounds))
-                physicalBounds = new Rect(0, 0, SystemParameters.PrimaryScreenWidth * dpi.DpiScaleX, SystemParameters.PrimaryScreenHeight * dpi.DpiScaleY);
+            {
+                System.Drawing.Rectangle pb = System.Windows.Forms.Screen.PrimaryScreen?.Bounds
+                    ?? new System.Drawing.Rectangle(0, 0, (int)(SystemParameters.PrimaryScreenWidth * winDpi), (int)(SystemParameters.PrimaryScreenHeight * winDpi));
+                physicalBounds = new Rect(pb.Left, pb.Top, pb.Width, pb.Height);
+            }
         }
         else
         {
-            physicalBounds = new Rect(0, 0, SystemParameters.PrimaryScreenWidth * dpi.DpiScaleX, SystemParameters.PrimaryScreenHeight * dpi.DpiScaleY);
+            System.Drawing.Rectangle pb = System.Windows.Forms.Screen.PrimaryScreen?.Bounds
+                ?? new System.Drawing.Rectangle(0, 0, (int)(SystemParameters.PrimaryScreenWidth * previewDpi.DpiScaleX), (int)(SystemParameters.PrimaryScreenHeight * previewDpi.DpiScaleY));
+            physicalBounds = new Rect(pb.Left, pb.Top, pb.Width, pb.Height);
         }
 
-        double dipWidth = physicalBounds.Width / dpi.DpiScaleX;
-        double dipHeight = physicalBounds.Height / dpi.DpiScaleY;
+        double dipWidth = physicalBounds.Width / targetScaleX;
+        double dipHeight = physicalBounds.Height / targetScaleY;
         double margin = 24;
         Size available = new(Math.Max(100, dipWidth - 2 * margin), Math.Max(100, dipHeight - 2 * margin));
         Size panel = overlay.UpdatePanel(CurrentOverlayStyle(), available);
 
         Point physical;
-        if (settings.UseCustomPosition && settings.CustomPosX >= 0 && settings.CustomPosY >= 0)
+        bool customInBounds = settings.UseCustomPosition
+            && settings.CustomPosX >= physicalBounds.Left - 80
+            && settings.CustomPosX < physicalBounds.Right - 40
+            && settings.CustomPosY >= physicalBounds.Top - 40
+            && settings.CustomPosY < physicalBounds.Bottom - 40;
+        if (customInBounds)
         {
             physical = new Point(settings.CustomPosX, settings.CustomPosY);
         }
@@ -1183,12 +1628,43 @@ public partial class PreviewWindow : Window
         {
             double dipX = margin + (available.Width - panel.Width) * (position % 3) / 2;
             double dipY = margin + (available.Height - panel.Height) * (position / 3) / 2;
-            physical = new Point(physicalBounds.Left + dipX * dpi.DpiScaleX, physicalBounds.Top + dipY * dpi.DpiScaleY);
+            physical = new Point(physicalBounds.Left + dipX * targetScaleX, physicalBounds.Top + dipY * targetScaleY);
         }
 
         if (!overlay.IsVisible)
             overlay.Show();
         overlay.MoveTo(physical, topmost: true);
+
+        if (mapOverlay is not null)
+        {
+            if (ShowMinimapToggle.IsChecked != true)
+            {
+                mapOverlay.Hide();
+            }
+            else
+            {
+                Size mapPanel = mapOverlay.UpdateMap(CurrentMapOverlayOptions());
+                Point mapPhysical;
+                bool mapCustomInBounds = settings.MinimapUseCustomPos
+                    && settings.MinimapCustomX >= physicalBounds.Left - 80
+                    && settings.MinimapCustomX < physicalBounds.Right - 40
+                    && settings.MinimapCustomY >= physicalBounds.Top - 40
+                    && settings.MinimapCustomY < physicalBounds.Bottom - 40;
+                if (mapCustomInBounds)
+                {
+                    mapPhysical = new Point(settings.MinimapCustomX, settings.MinimapCustomY);
+                }
+                else
+                {
+                    double mDipX = margin + Math.Max(0, available.Width - mapPanel.Width) * (mapPosition % 3) / 2;
+                    double mDipY = margin + Math.Max(0, available.Height - mapPanel.Height) * (mapPosition / 3) / 2;
+                    mapPhysical = new Point(physicalBounds.Left + mDipX * targetScaleX, physicalBounds.Top + mDipY * targetScaleY);
+                }
+                if (!mapOverlay.IsVisible)
+                    mapOverlay.Show();
+                mapOverlay.MoveTo(mapPhysical, topmost: true);
+            }
+        }
     }
 
     private void Reset(object sender, RoutedEventArgs e)
@@ -1296,6 +1772,13 @@ public partial class PreviewWindow : Window
 
             if (outcome.Snapshot is not null)
             {
+                if (mapOcr.IsAvailable && MapAutoOcrCheck.IsChecked == true)
+                {
+                    string ocrText = await mapOcr.ReadMapStripFromFileAsync(imagePath);
+                    MapEntry? detected = mapCatalog.MatchFromOcrText(ocrText);
+                    if (detected is not null)
+                        ApplyDetectedMap(detected);
+                }
                 ApplySnapshot(outcome.Snapshot, outcome.Snapshot.StateKind);
             }
             else if (outcome.Screen is ScreenKind.Loading or ScreenKind.LobbyOrSummary && !currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
@@ -1468,6 +1951,15 @@ public partial class PreviewWindow : Window
         settings.MinimizeToTray = MinimizeToTrayCheck.IsChecked == true;
         if (HotKeyCombo.SelectedIndex >= 0 && HotKeyCombo.SelectedIndex < GlobalHotKey.Presets.Length)
             settings.HotKey = GlobalHotKey.Presets[HotKeyCombo.SelectedIndex].Id;
+        settings.ShowMinimap = ShowMinimapToggle.IsChecked == true;
+        settings.SelectedMapId = currentMap?.Id;
+        settings.MinimapSize = MapSizeSlider.Value;
+        settings.MinimapOpacity = MapOpacitySlider.Value;
+        settings.MinimapPosition = mapPosition;
+        settings.MinimapRotation = SelectedMapRotation();
+        settings.MinimapAutoOcr = MapAutoOcrCheck.IsChecked == true;
+        settings.MinimapShowClock = MapShowClockCheck.IsChecked == true;
+        settings.MinimapClearOnMatchEnd = MapClearOnEndCheck.IsChecked == true;
         SettingsStore.Save(settings);
     }
 }

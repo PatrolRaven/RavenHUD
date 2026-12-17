@@ -10,9 +10,14 @@ using WinRT;
 
 namespace RavenHud;
 
-internal sealed record WindowTarget(nint Handle, string Title)
+internal sealed record WindowTarget(nint Handle, string Title, string ClassName, Rect Bounds, bool IsPrimaryMonitor)
 {
-    public override string ToString() => Title;
+    public bool IsDeadByDaylightGame =>
+        string.Equals(ClassName, "UnrealWindow", StringComparison.OrdinalIgnoreCase)
+        && Title.Replace(" ", "").Contains("DeadByDaylight", StringComparison.OrdinalIgnoreCase);
+
+    public override string ToString() =>
+        $"{Title} ({Bounds.Width:0}×{Bounds.Height:0} · {(IsPrimaryMonitor ? "Осн." : "Доп.")})";
 }
 
 internal sealed unsafe class WindowCaptureService : IDisposable
@@ -46,9 +51,27 @@ internal sealed unsafe class WindowCaptureService : IDisposable
     public event Action? CaptureClosed;
     public event Action<string>? CaptureError;
 
+    private static readonly HashSet<string> IgnoredWindowClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Progman", "WorkerW", "Shell_TrayWnd", "CEF-OSC-WIDGET", "Windows.UI.Core.CoreWindow"
+    };
+
+    private static readonly HashSet<string> IgnoredWindowTitles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Program Manager", "Discord Overlay", "NVIDIA GeForce Overlay"
+    };
+
+    private static readonly HashSet<string> BrowserClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Chrome_WidgetWin_1", "MozillaWindowClass", "ApplicationFrameWindow"
+    };
+
     public static List<WindowTarget> EnumerateVisibleWindows(nint excludeHwnd)
     {
         List<WindowTarget> results = [];
+        double primaryW = SystemParameters.PrimaryScreenWidth;
+        double primaryH = SystemParameters.PrimaryScreenHeight;
+
         EnumWindows((hwnd, _) =>
         {
             if (hwnd == excludeHwnd || !IsWindowVisible(hwnd))
@@ -67,16 +90,81 @@ internal sealed unsafe class WindowCaptureService : IDisposable
                 return true;
 
             string title = sb.ToString().Trim();
-            if (title.Length == 0 || title.StartsWith("RavenHUD", StringComparison.OrdinalIgnoreCase))
+            if (title.Length == 0
+                || title.StartsWith("RavenHUD", StringComparison.OrdinalIgnoreCase)
+                || IgnoredWindowTitles.Contains(title))
+                return true;
+
+            StringBuilder cb = new(128);
+            string className = GetClassName(hwnd, cb, cb.Capacity) > 0 ? cb.ToString() : "";
+            if (IgnoredWindowClasses.Contains(className))
                 return true;
 
             if (TryGetWindowBounds(hwnd, out Rect rect) && rect.Width >= 200 && rect.Height >= 150)
-                results.Add(new WindowTarget(hwnd, title));
+            {
+                double cx = rect.Left + rect.Width / 2.0;
+                double cy = rect.Top + rect.Height / 2.0;
+                bool isPrimary = IsPointOnPrimaryMonitor(cx, cy, primaryW, primaryH);
+                results.Add(new WindowTarget(hwnd, title, className, rect, isPrimary));
+            }
 
             return true;
         }, 0);
 
-        return results.OrderBy(w => w.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+        return results
+            .OrderByDescending(w => w.IsDeadByDaylightGame)
+            .ThenByDescending(w => w.IsPrimaryMonitor)
+            .ThenBy(w => w.Title, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    public static WindowTarget? FindDeadByDaylightWindow(IEnumerable<WindowTarget> windows)
+    {
+        List<WindowTarget> list = windows.ToList();
+        WindowTarget? unreal = list
+            .Where(w => w.IsDeadByDaylightGame)
+            .OrderByDescending(w => w.IsPrimaryMonitor)
+            .ThenByDescending(w => w.Bounds.Width * w.Bounds.Height)
+            .FirstOrDefault();
+        if (unreal is not null)
+            return unreal;
+
+        return list
+            .Where(w => !BrowserClasses.Contains(w.ClassName)
+                        && w.Title.Replace(" ", "").Contains("DeadByDaylight", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(w => w.IsPrimaryMonitor)
+            .ThenByDescending(w => w.Bounds.Width * w.Bounds.Height)
+            .FirstOrDefault();
+    }
+
+    public static double GetWindowDpiScale(nint hwnd, double fallback = 1.0)
+    {
+        if (hwnd == 0)
+            return fallback;
+        try
+        {
+            uint dpi = GetDpiForWindow(hwnd);
+            if (dpi >= 96 && dpi <= 480)
+                return dpi / 96.0;
+        }
+        catch
+        {
+        }
+        return fallback;
+    }
+
+    private static bool IsPointOnPrimaryMonitor(double px, double py, double fallbackW, double fallbackH)
+    {
+        try
+        {
+            System.Drawing.Rectangle b = System.Windows.Forms.Screen.PrimaryScreen?.Bounds
+                ?? new System.Drawing.Rectangle(0, 0, (int)fallbackW, (int)fallbackH);
+            return px >= b.Left && px < b.Right && py >= b.Top && py < b.Bottom;
+        }
+        catch
+        {
+            return px >= 0 && py >= 0;
+        }
     }
 
     public static bool TryGetWindowBounds(nint hwnd, out Rect physicalRect)
@@ -465,6 +553,12 @@ internal sealed unsafe class WindowCaptureService : IDisposable
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetWindowTextLength(nint hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(nint hWnd, StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hWnd);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

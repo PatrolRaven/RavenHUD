@@ -139,4 +139,17 @@ internal sealed class UserSettings
     public string HotKey { get; set; } = "Ctrl+Shift+H";
     public string? AssetsDir { get; set; }
     public string? WatchFolder { get; set; }
+    public bool ShowMinimap { get; set; } = true;
+    public string? SelectedMapId { get; set; } = "mount-ormond-resort";
+    public double MinimapSize { get; set; } = 240;
+    public double MinimapOpacity { get; set; } = 88;
+    public int MinimapPosition { get; set; } = 2; // Top-right by default
+    public bool MinimapUseCustomPos { get; set; } = false;
+    public double MinimapCustomX { get; set; } = -1;
+    public double MinimapCustomY { get; set; } = -1;
+    public int MinimapRotation { get; set; } = 0;
+    public bool MinimapAutoOcr { get; set; } = true;
+    public bool MinimapShowClock { get; set; } = false;
+    public bool MinimapClearOnMatchEnd { get; set; } = false;
+    public string? CustomMapsDir { get; set; }
 }
