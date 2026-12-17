@@ -47,6 +47,7 @@ public partial class PreviewWindow : Window
     public PreviewWindow()
     {
         InitializeComponent();
+        WindowTheme.ApplyDarkTitleBar(this);
         settings = SettingsStore.Load();
 
         string[] names =
@@ -114,7 +115,10 @@ public partial class PreviewWindow : Window
             liveTimer.Start();
             bool handledCli = await HandleCommandLineArgsAsync();
             if (!handledCli)
+            {
+                _ = EnsureCatalogOnFirstRunAsync();
                 _ = CheckForUpdatesAsync(silentIfUpToDate: true);
+            }
         };
         Closed += (_, _) =>
         {
@@ -148,10 +152,18 @@ public partial class PreviewWindow : Window
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add("Выход", null, (_, _) => Dispatcher.Invoke(Close));
 
+        System.Drawing.Icon? appIcon = null;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(Environment.ProcessPath) && File.Exists(Environment.ProcessPath))
+                appIcon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath);
+        }
+        catch { }
+
         trayIcon = new WinForms.NotifyIcon
         {
             Text = "RavenHUD",
-            Icon = System.Drawing.SystemIcons.Application,
+            Icon = appIcon ?? System.Drawing.SystemIcons.Application,
             ContextMenuStrip = menu,
             Visible = false
         };
@@ -561,12 +573,29 @@ public partial class PreviewWindow : Window
         Refresh();
     }
 
+    private async Task EnsureCatalogOnFirstRunAsync()
+    {
+        string? existingAssets = recognizer.FindAssetsPath(settings.AssetsDir);
+        string catalogDir = Path.Combine(existingAssets ?? NativeRecognizer.GetDefaultAssetsDir(), "catalog");
+        int count = Directory.Exists(catalogDir) ? Directory.GetFiles(catalogDir, "*.png").Length : 0;
+        if (count >= 179)
+            return;
+
+        await RunCatalogDownloadAsync(isAutoStartup: true);
+    }
+
     private async void DownloadCatalog(object sender, RoutedEventArgs e)
+    {
+        await RunCatalogDownloadAsync(isAutoStartup: false);
+    }
+
+    private async Task RunCatalogDownloadAsync(bool isAutoStartup)
     {
         string? recDir = recognizer.FindRecognitionDir();
         if (recDir is null)
         {
-            SetLiveStatus(LiveStateKind.CaptureError, "Папка recognition/ не найдена рядом с RavenHud.exe.");
+            if (!isAutoStartup)
+                SetLiveStatus(LiveStateKind.CaptureError, "Папка recognition/ не найдена рядом с RavenHud.exe.");
             return;
         }
 
@@ -574,7 +603,9 @@ public partial class PreviewWindow : Window
         catalogCts?.Cancel();
         catalogCts = new CancellationTokenSource();
         DownloadCatalogButton.IsEnabled = false;
-        SetLiveStatus(LiveStateKind.Processing, "Проверка и загрузка каталога (179 значков)…");
+        SetLiveStatus(LiveStateKind.Processing, isAutoStartup
+            ? "Первый запуск: автозагрузка каталога (179 значков)…"
+            : "Проверка и загрузка каталога (179 значков)…");
 
         try
         {
@@ -587,7 +618,11 @@ public partial class PreviewWindow : Window
             settings.AssetsDir = assetsDir;
             SaveCurrentSettings();
             recognizer.Invalidate();
-            SetLiveStatus(LiveStateKind.Ready, $"Каталог готов: {total} значков (скачано {downloaded}, проверено {verified}).");
+            bool hasRef = File.Exists(Path.Combine(assetsDir, "match-details.png"));
+            string hint = hasRef
+                ? $"Каталог готов: {total} значков (скачано {downloaded}, проверено {verified})."
+                : $"Каталог загружен ({total} значков). Осталось указать один эталон Match Details.";
+            SetLiveStatus(LiveStateKind.Ready, hint);
         }
         catch (OperationCanceledException)
         {

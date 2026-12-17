@@ -21,6 +21,7 @@ public sealed class UpdateWindow : Window
     {
         this.info = info;
         this.onUpdaterLaunched = onUpdaterLaunched;
+        WindowTheme.ApplyDarkTitleBar(this);
 
         Title = info.IsNewer ? $"Обновление RavenHUD — {info.TagName}" : "Обновление RavenHUD";
         Width = 540;

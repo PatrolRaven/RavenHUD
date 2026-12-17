@@ -143,7 +143,7 @@
         <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Background="#1A1B1C">
             <DockPanel VerticalAlignment="Center" Margin="23,0">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="VersionLabel" Text="v1.1.0" Foreground="{StaticResource Muted}"
+                    <TextBlock x:Name="VersionLabel" Text="v1.2.0" Foreground="{StaticResource Muted}"
                                FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <Button x:Name="UpdateButton" Content="Проверить обновления" Style="{StaticResource Action}"
                             Click="CheckUpdatesClick" Padding="11,6"/>
