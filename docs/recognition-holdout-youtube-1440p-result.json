@@ -1,0 +1,3344 @@
+{
+  "profile": "dbd-steam-en-1440p-2026-12-17",
+  "frames": [
+    {
+      "file": "m01-hud.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.265,
+        0.202,
+        0.162
+      ]
+    },
+    {
+      "file": "m01-players.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.99,
+          "slots": [
+            {
+              "center": [
+                993,
+                340
+              ],
+              "state": "perk",
+              "score": 0.953,
+              "margin": 0.206,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1065,
+                340
+              ],
+              "state": "perk",
+              "score": 0.988,
+              "margin": 0.124,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1137,
+                340
+              ],
+              "state": "unknown",
+              "score": 0.947,
+              "margin": 0.189,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1210,
+                340
+              ],
+              "state": "perk",
+              "score": 0.95,
+              "margin": 0.213,
+              "template": "plot-twist",
+              "name": "Plot Twist"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 0.991,
+          "slots": [
+            {
+              "center": [
+                993,
+                492
+              ],
+              "state": "perk",
+              "score": 0.905,
+              "margin": 0.137,
+              "template": "shoulder-the-burden",
+              "name": "Shoulder the Burden"
+            },
+            {
+              "center": [
+                1065,
+                492
+              ],
+              "state": "perk",
+              "score": 0.959,
+              "margin": 0.188,
+              "template": "moment-of-glory",
+              "name": "Moment of Glory"
+            },
+            {
+              "center": [
+                1137,
+                492
+              ],
+              "state": "perk",
+              "score": 0.951,
+              "margin": 0.257,
+              "template": "felix-3",
+              "name": "Lithe"
+            },
+            {
+              "center": [
+                1210,
+                492
+              ],
+              "state": "unknown",
+              "score": 0.961,
+              "margin": 0.208,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 0.991,
+          "slots": [
+            {
+              "center": [
+                993,
+                644
+              ],
+              "state": "perk",
+              "score": 0.943,
+              "margin": 0.193,
+              "template": "head-on",
+              "name": "Head On"
+            },
+            {
+              "center": [
+                1065,
+                644
+              ],
+              "state": "perk",
+              "score": 0.961,
+              "margin": 0.244,
+              "template": "deception",
+              "name": "Deception"
+            },
+            {
+              "center": [
+                1137,
+                644
+              ],
+              "state": "perk",
+              "score": 0.945,
+              "margin": 0.206,
+              "template": "quick-quiet",
+              "name": "Quick & Quiet"
+            },
+            {
+              "center": [
+                1210,
+                644
+              ],
+              "state": "perk",
+              "score": 0.97,
+              "margin": 0.157,
+              "template": "five-moves-ahead",
+              "name": "Five Moves Ahead"
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 0.991,
+          "slots": [
+            {
+              "center": [
+                993,
+                796
+              ],
+              "state": "perk",
+              "score": 0.933,
+              "margin": 0.186,
+              "template": "botany-knowledge",
+              "name": "Botany Knowledge"
+            },
+            {
+              "center": [
+                1065,
+                796
+              ],
+              "state": "perk",
+              "score": 0.905,
+              "margin": 0.157,
+              "template": "windows-of-opportunity",
+              "name": "Windows of Opportunity"
+            },
+            {
+              "center": [
+                1137,
+                796
+              ],
+              "state": "perk",
+              "score": 0.951,
+              "margin": 0.256,
+              "template": "felix-3",
+              "name": "Lithe"
+            },
+            {
+              "center": [
+                1210,
+                796
+              ],
+              "state": "perk",
+              "score": 0.958,
+              "margin": 0.261,
+              "template": "self-care",
+              "name": "Self-Care"
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        0.985,
+        0.988,
+        0.989
+      ]
+    },
+    {
+      "file": "m02-hud.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.248,
+        0.18,
+        0.163
+      ]
+    },
+    {
+      "file": "m02-players.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.99,
+          "slots": [
+            {
+              "center": [
+                993,
+                340
+              ],
+              "state": "perk",
+              "score": 0.953,
+              "margin": 0.208,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1065,
+                340
+              ],
+              "state": "perk",
+              "score": 0.987,
+              "margin": 0.128,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1137,
+                340
+              ],
+              "state": "unknown",
+              "score": 0.949,
+              "margin": 0.196,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1210,
+                340
+              ],
+              "state": "perk",
+              "score": 0.95,
+              "margin": 0.223,
+              "template": "plot-twist",
+              "name": "Plot Twist"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 0.989,
+          "slots": [
+            {
+              "center": [
+                993,
+                492
+              ],
+              "state": "unknown",
+              "score": 0.885,
+              "margin": 0.042
+            },
+            {
+              "center": [
+                1065,
+                492
+              ],
+              "state": "perk",
+              "score": 0.947,
+              "margin": 0.199,
+              "template": "iron-will",
+              "name": "Iron Will"
+            },
+            {
+              "center": [
+                1137,
+                492
+              ],
+              "state": "perk",
+              "score": 0.945,
+              "margin": 0.128,
+              "template": "resurgence",
+              "name": "Resurgence"
+            },
+            {
+              "center": [
+                1210,
+                492
+              ],
+              "state": "perk",
+              "score": 0.971,
+              "margin": 0.159,
+              "template": "five-moves-ahead",
+              "name": "Five Moves Ahead"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 0.99,
+          "slots": [
+            {
+              "center": [
+                993,
+                644
+              ],
+              "state": "perk",
+              "score": 0.973,
+              "margin": 0.208,
+              "template": "inventory-finesse",
+              "name": "Finesse"
+            },
+            {
+              "center": [
+                1065,
+                644
+              ],
+              "state": "perk",
+              "score": 0.959,
+              "margin": 0.28,
+              "template": "felix-3",
+              "name": "Lithe"
+            },
+            {
+              "center": [
+                1137,
+                644
+              ],
+              "state": "perk",
+              "score": 0.905,
+              "margin": 0.162,
+              "template": "windows-of-opportunity",
+              "name": "Windows of Opportunity"
+            },
+            {
+              "center": [
+                1210,
+                644
+              ],
+              "state": "perk",
+              "score": 0.964,
+              "margin": 0.137,
+              "template": "alert",
+              "name": "Alert"
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 0.99,
+          "slots": [
+            {
+              "center": [
+                993,
+                796
+              ],
+              "state": "perk",
+              "score": 0.952,
+              "margin": 0.221,
+              "template": "quick-quiet",
+              "name": "Quick & Quiet"
+            },
+            {
+              "center": [
+                1065,
+                796
+              ],
+              "state": "perk",
+              "score": 0.924,
+              "margin": 0.305,
+              "template": "boon-circle-of-healing",
+              "name": "Boon: Circle of Healing"
+            },
+            {
+              "center": [
+                1137,
+                796
+              ],
+              "state": "perk",
+              "score": 0.943,
+              "margin": 0.197,
+              "template": "head-on",
+              "name": "Head On"
+            },
+            {
+              "center": [
+                1210,
+                796
+              ],
+              "state": "perk",
+              "score": 0.986,
+              "margin": 0.116,
+              "template": "felix-2",
+              "name": "Resilience"
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        0.985,
+        0.985,
+        0.984
+      ]
+    },
+    {
+      "file": "m03-hud.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.317,
+        0.201,
+        0.119
+      ]
+    },
+    {
+      "file": "m03-players.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.989,
+          "slots": [
+            {
+              "center": [
+                993,
+                340
+              ],
+              "state": "perk",
+              "score": 0.953,
+              "margin": 0.2,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1065,
+                340
+              ],
+              "state": "perk",
+              "score": 0.987,
+              "margin": 0.121,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1137,
+                340
+              ],
+              "state": "perk",
+              "score": 0.978,
+              "margin": 0.161,
+              "template": "felix-1",
+              "name": "Five Moves Ahead"
+            },
+            {
+              "center": [
+                1210,
+                340
+              ],
+              "state": "perk",
+              "score": 0.876,
+              "margin": 0.306,
+              "template": "troubleshooter",
+              "name": "Troubleshooter"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 0.99,
+          "slots": [
+            {
+              "center": [
+                993,
+                492
+              ],
+              "state": "perk",
+              "score": 0.927,
+              "margin": 0.224,
+              "template": "overcome",
+              "name": "Overcome"
+            },
+            {
+              "center": [
+                1065,
+                492
+              ],
+              "state": "unknown",
+              "score": 0.96,
+              "margin": 0.205,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1137,
+                492
+              ],
+              "state": "perk",
+              "score": 0.973,
+              "margin": 0.104,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1210,
+                492
+              ],
+              "state": "perk",
+              "score": 0.969,
+              "margin": 0.157,
+              "template": "five-moves-ahead",
+              "name": "Five Moves Ahead"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 0.99,
+          "slots": [
+            {
+              "center": [
+                993,
+                644
+              ],
+              "state": "perk",
+              "score": 0.945,
+              "margin": 0.192,
+              "template": "head-on",
+              "name": "Head On"
+            },
+            {
+              "center": [
+                1065,
+                644
+              ],
+              "state": "perk",
+              "score": 0.968,
+              "margin": 0.232,
+              "template": "bond",
+              "name": "Bond"
+            },
+            {
+              "center": [
+                1137,
+                644
+              ],
+              "state": "perk",
+              "score": 0.946,
+              "margin": 0.218,
+              "template": "flashbang",
+              "name": "Flashbang"
+            },
+            {
+              "center": [
+                1210,
+                644
+              ],
+              "state": "unknown",
+              "score": 0.959,
+              "margin": 0.204,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 0.99,
+          "slots": [
+            {
+              "center": [
+                993,
+                796
+              ],
+              "state": "perk",
+              "score": 0.883,
+              "margin": 0.263,
+              "template": "boon-circle-of-healing",
+              "name": "Boon: Circle of Healing"
+            },
+            {
+              "center": [
+                1065,
+                796
+              ],
+              "state": "perk",
+              "score": 0.91,
+              "margin": 0.259,
+              "template": "boon-exponential",
+              "name": "Boon: Exponential"
+            },
+            {
+              "center": [
+                1137,
+                796
+              ],
+              "state": "perk",
+              "score": 0.877,
+              "margin": 0.219,
+              "template": "boon-shadow-step",
+              "name": "Boon: Shadow Step"
+            },
+            {
+              "center": [
+                1210,
+                796
+              ],
+              "state": "perk",
+              "score": 0.913,
+              "margin": 0.246,
+              "template": "boon-dark-theory",
+              "name": "Boon: Dark Theory"
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        0.98,
+        0.988,
+        0.987
+      ]
+    },
+    {
+      "file": "m04-hud.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.395,
+        0.228,
+        0.17
+      ]
+    },
+    {
+      "file": "m04-players.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.987,
+          "slots": [
+            {
+              "center": [
+                993,
+                340
+              ],
+              "state": "perk",
+              "score": 0.953,
+              "margin": 0.194,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1065,
+                340
+              ],
+              "state": "perk",
+              "score": 0.988,
+              "margin": 0.118,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1137,
+                340
+              ],
+              "state": "perk",
+              "score": 0.978,
+              "margin": 0.161,
+              "template": "felix-1",
+              "name": "Five Moves Ahead"
+            },
+            {
+              "center": [
+                1210,
+                340
+              ],
+              "state": "perk",
+              "score": 0.878,
+              "margin": 0.3,
+              "template": "troubleshooter",
+              "name": "Troubleshooter"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 0.989,
+          "slots": [
+            {
+              "center": [
+                993,
+                492
+              ],
+              "state": "perk",
+              "score": 0.929,
+              "margin": 0.225,
+              "template": "overcome",
+              "name": "Overcome"
+            },
+            {
+              "center": [
+                1065,
+                492
+              ],
+              "state": "unknown",
+              "score": 0.96,
+              "margin": 0.197,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1137,
+                492
+              ],
+              "state": "perk",
+              "score": 0.974,
+              "margin": 0.102,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1210,
+                492
+              ],
+              "state": "perk",
+              "score": 0.968,
+              "margin": 0.155,
+              "template": "five-moves-ahead",
+              "name": "Five Moves Ahead"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 0.989,
+          "slots": [
+            {
+              "center": [
+                993,
+                644
+              ],
+              "state": "perk",
+              "score": 0.969,
+              "margin": 0.157,
+              "template": "five-moves-ahead",
+              "name": "Five Moves Ahead"
+            },
+            {
+              "center": [
+                1065,
+                644
+              ],
+              "state": "perk",
+              "score": 0.946,
+              "margin": 0.289,
+              "template": "parental-guidance",
+              "name": "Parental Guidance"
+            },
+            {
+              "center": [
+                1137,
+                644
+              ],
+              "state": "perk",
+              "score": 0.959,
+              "margin": 0.18,
+              "template": "smash-hit",
+              "name": "Smash Hit"
+            },
+            {
+              "center": [
+                1210,
+                644
+              ],
+              "state": "perk",
+              "score": 0.886,
+              "margin": 0.215,
+              "template": "valkyrie-s-rage",
+              "name": "Valkyrie's Rage"
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 0.989,
+          "slots": [
+            {
+              "center": [
+                993,
+                796
+              ],
+              "state": "perk",
+              "score": 0.883,
+              "margin": 0.254,
+              "template": "boon-circle-of-healing",
+              "name": "Boon: Circle of Healing"
+            },
+            {
+              "center": [
+                1065,
+                796
+              ],
+              "state": "perk",
+              "score": 0.911,
+              "margin": 0.262,
+              "template": "boon-exponential",
+              "name": "Boon: Exponential"
+            },
+            {
+              "center": [
+                1137,
+                796
+              ],
+              "state": "perk",
+              "score": 0.875,
+              "margin": 0.209,
+              "template": "boon-shadow-step",
+              "name": "Boon: Shadow Step"
+            },
+            {
+              "center": [
+                1210,
+                796
+              ],
+              "state": "perk",
+              "score": 0.908,
+              "margin": 0.242,
+              "template": "boon-dark-theory",
+              "name": "Boon: Dark Theory"
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        0.976,
+        0.989,
+        0.988
+      ]
+    },
+    {
+      "file": "m05-hud.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.24,
+        0.176,
+        0.147
+      ]
+    },
+    {
+      "file": "m05-players.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.964,
+          "slots": [
+            {
+              "center": [
+                994,
+                340
+              ],
+              "state": "perk",
+              "score": 0.962,
+              "margin": 0.214,
+              "template": "spine-chill",
+              "name": "Spine Chill"
+            },
+            {
+              "center": [
+                1066,
+                340
+              ],
+              "state": "perk",
+              "score": 0.989,
+              "margin": 0.117,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1138,
+                340
+              ],
+              "state": "perk",
+              "score": 0.958,
+              "margin": 0.277,
+              "template": "road-life",
+              "name": "Road Life"
+            },
+            {
+              "center": [
+                1211,
+                340
+              ],
+              "state": "perk",
+              "score": 0.939,
+              "margin": 0.151,
+              "template": "dark-sense",
+              "name": "Dark Sense"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 0.967,
+          "slots": [
+            {
+              "center": [
+                994,
+                492
+              ],
+              "state": "perk",
+              "score": 0.933,
+              "margin": 0.14,
+              "template": "fixated",
+              "name": "Fixated"
+            },
+            {
+              "center": [
+                1066,
+                492
+              ],
+              "state": "perk",
+              "score": 0.973,
+              "margin": 0.272,
+              "template": "felix-3",
+              "name": "Lithe"
+            },
+            {
+              "center": [
+                1138,
+                492
+              ],
+              "state": "unknown",
+              "score": 0.934,
+              "margin": 0.064
+            },
+            {
+              "center": [
+                1211,
+                492
+              ],
+              "state": "perk",
+              "score": 0.923,
+              "margin": 0.166,
+              "template": "windows-of-opportunity",
+              "name": "Windows of Opportunity"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 0.969,
+          "slots": [
+            {
+              "center": [
+                994,
+                644
+              ],
+              "state": "perk",
+              "score": 0.959,
+              "margin": 0.202,
+              "template": "hope",
+              "name": "Hope"
+            },
+            {
+              "center": [
+                1066,
+                644
+              ],
+              "state": "unknown",
+              "score": 0.965,
+              "margin": 0.196,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1138,
+                644
+              ],
+              "state": "perk",
+              "score": 0.949,
+              "margin": 0.122,
+              "template": "resurgence",
+              "name": "Resurgence"
+            },
+            {
+              "center": [
+                1211,
+                644
+              ],
+              "state": "perk",
+              "score": 0.98,
+              "margin": 0.167,
+              "template": "felix-1",
+              "name": "Five Moves Ahead"
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 0.969,
+          "slots": [
+            {
+              "center": [
+                994,
+                796
+              ],
+              "state": "unknown",
+              "score": 0.955,
+              "margin": 0.182,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1066,
+                796
+              ],
+              "state": "perk",
+              "score": 0.963,
+              "margin": 0.214,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1138,
+                796
+              ],
+              "state": "perk",
+              "score": 0.986,
+              "margin": 0.167,
+              "template": "felix-1",
+              "name": "Five Moves Ahead"
+            },
+            {
+              "center": [
+                1211,
+                796
+              ],
+              "state": "perk",
+              "score": 0.945,
+              "margin": 0.2,
+              "template": "plot-twist",
+              "name": "Plot Twist"
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        0.955,
+        0.946,
+        0.936
+      ]
+    },
+    {
+      "file": "m06-hud.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.152,
+        0.191,
+        0.111
+      ]
+    },
+    {
+      "file": "m06-players.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.965,
+          "slots": [
+            {
+              "center": [
+                994,
+                340
+              ],
+              "state": "perk",
+              "score": 0.961,
+              "margin": 0.213,
+              "template": "spine-chill",
+              "name": "Spine Chill"
+            },
+            {
+              "center": [
+                1066,
+                340
+              ],
+              "state": "perk",
+              "score": 0.99,
+              "margin": 0.117,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1138,
+                340
+              ],
+              "state": "perk",
+              "score": 0.958,
+              "margin": 0.278,
+              "template": "road-life",
+              "name": "Road Life"
+            },
+            {
+              "center": [
+                1211,
+                340
+              ],
+              "state": "perk",
+              "score": 0.94,
+              "margin": 0.153,
+              "template": "dark-sense",
+              "name": "Dark Sense"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 0.968,
+          "slots": [
+            {
+              "center": [
+                994,
+                492
+              ],
+              "state": "unknown",
+              "score": 0.962,
+              "margin": 0.19,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1066,
+                492
+              ],
+              "state": "perk",
+              "score": 0.946,
+              "margin": 0.123,
+              "template": "resurgence",
+              "name": "Resurgence"
+            },
+            {
+              "center": [
+                1138,
+                492
+              ],
+              "state": "perk",
+              "score": 0.971,
+              "margin": 0.22,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1211,
+                492
+              ],
+              "state": "perk",
+              "score": 0.979,
+              "margin": 0.104,
+              "template": "felix-2",
+              "name": "Resilience"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 0.969,
+          "slots": [
+            {
+              "center": [
+                994,
+                644
+              ],
+              "state": "perk",
+              "score": 0.942,
+              "margin": 0.175,
+              "template": "iron-will",
+              "name": "Iron Will"
+            },
+            {
+              "center": [
+                1066,
+                644
+              ],
+              "state": "perk",
+              "score": 0.965,
+              "margin": 0.216,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1138,
+                644
+              ],
+              "state": "perk",
+              "score": 0.913,
+              "margin": 0.156,
+              "template": "windows-of-opportunity",
+              "name": "Windows of Opportunity"
+            },
+            {
+              "center": [
+                1211,
+                644
+              ],
+              "state": "perk",
+              "score": 0.978,
+              "margin": 0.103,
+              "template": "felix-2",
+              "name": "Resilience"
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 0.969,
+          "slots": [
+            {
+              "center": [
+                994,
+                796
+              ],
+              "state": "perk",
+              "score": 0.899,
+              "margin": 0.142,
+              "template": "windows-of-opportunity",
+              "name": "Windows of Opportunity"
+            },
+            {
+              "center": [
+                1066,
+                796
+              ],
+              "state": "perk",
+              "score": 0.964,
+              "margin": 0.217,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1138,
+                796
+              ],
+              "state": "perk",
+              "score": 0.986,
+              "margin": 0.108,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1211,
+                796
+              ],
+              "state": "perk",
+              "score": 0.937,
+              "margin": 0.173,
+              "template": "iron-will",
+              "name": "Iron Will"
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        0.956,
+        0.946,
+        0.939
+      ]
+    },
+    {
+      "file": "m07-hud.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.273,
+        0.283,
+        0.283
+      ]
+    },
+    {
+      "file": "m07-players.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.987,
+          "slots": [
+            {
+              "center": [
+                993,
+                340
+              ],
+              "state": "perk",
+              "score": 0.955,
+              "margin": 0.198,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1065,
+                340
+              ],
+              "state": "unknown",
+              "score": 0.96,
+              "margin": 0.197,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1137,
+                340
+              ],
+              "state": "unknown",
+              "score": 0.878,
+              "margin": 0.059
+            },
+            {
+              "center": [
+                1210,
+                340
+              ],
+              "state": "perk",
+              "score": 0.927,
+              "margin": 0.156,
+              "template": "we-see-you",
+              "name": "We See You"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 0.989,
+          "slots": [
+            {
+              "center": [
+                993,
+                492
+              ],
+              "state": "perk",
+              "score": 0.959,
+              "margin": 0.259,
+              "template": "built-to-last",
+              "name": "Built to Last"
+            },
+            {
+              "center": [
+                1065,
+                492
+              ],
+              "state": "perk",
+              "score": 0.937,
+              "margin": 0.156,
+              "template": "hyperfocus",
+              "name": "Hyperfocus"
+            },
+            {
+              "center": [
+                1137,
+                492
+              ],
+              "state": "perk",
+              "score": 0.936,
+              "margin": 0.169,
+              "template": "lucky-break",
+              "name": "Lucky Break"
+            },
+            {
+              "center": [
+                1210,
+                492
+              ],
+              "state": "perk",
+              "score": 0.924,
+              "margin": 0.126,
+              "template": "bite-the-bullet",
+              "name": "Bite the Bullet"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 0.988,
+          "slots": [
+            {
+              "center": [
+                993,
+                644
+              ],
+              "state": "perk",
+              "score": 0.946,
+              "margin": 0.185,
+              "template": "head-on",
+              "name": "Head On"
+            },
+            {
+              "center": [
+                1065,
+                644
+              ],
+              "state": "perk",
+              "score": 0.965,
+              "margin": 0.22,
+              "template": "quick-quiet",
+              "name": "Quick & Quiet"
+            },
+            {
+              "center": [
+                1137,
+                644
+              ],
+              "state": "perk",
+              "score": 0.883,
+              "margin": 0.172,
+              "template": "lucky-star",
+              "name": "Lucky Star"
+            },
+            {
+              "center": [
+                1210,
+                644
+              ],
+              "state": "perk",
+              "score": 0.941,
+              "margin": 0.218,
+              "template": "flashbang",
+              "name": "Flashbang"
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 0.988,
+          "slots": [
+            {
+              "center": [
+                993,
+                796
+              ],
+              "state": "perk",
+              "score": 0.95,
+              "margin": 0.205,
+              "template": "plot-twist",
+              "name": "Plot Twist"
+            },
+            {
+              "center": [
+                1065,
+                796
+              ],
+              "state": "perk",
+              "score": 0.953,
+              "margin": 0.267,
+              "template": "desperate-measures",
+              "name": "Desperate Measures"
+            },
+            {
+              "center": [
+                1137,
+                796
+              ],
+              "state": "perk",
+              "score": 0.948,
+              "margin": 0.196,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1210,
+                796
+              ],
+              "state": "unknown",
+              "score": 0.958,
+              "margin": 0.198,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        0.976,
+        0.988,
+        0.988
+      ]
+    },
+    {
+      "file": "m08-hud.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.178,
+        0.139,
+        0.174
+      ]
+    },
+    {
+      "file": "m08-players.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.988,
+          "slots": [
+            {
+              "center": [
+                993,
+                340
+              ],
+              "state": "perk",
+              "score": 0.954,
+              "margin": 0.198,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1065,
+                340
+              ],
+              "state": "perk",
+              "score": 0.987,
+              "margin": 0.119,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1137,
+                340
+              ],
+              "state": "perk",
+              "score": 0.977,
+              "margin": 0.161,
+              "template": "felix-1",
+              "name": "Five Moves Ahead"
+            },
+            {
+              "center": [
+                1210,
+                340
+              ],
+              "state": "perk",
+              "score": 0.935,
+              "margin": 0.14,
+              "template": "dramaturgy",
+              "name": "Dramaturgy"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 0.989,
+          "slots": [
+            {
+              "center": [
+                993,
+                492
+              ],
+              "state": "perk",
+              "score": 0.986,
+              "margin": 0.112,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1065,
+                492
+              ],
+              "state": "unknown",
+              "score": 0.905,
+              "margin": 0.074
+            },
+            {
+              "center": [
+                1137,
+                492
+              ],
+              "state": "perk",
+              "score": 0.946,
+              "margin": 0.193,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1210,
+                492
+              ],
+              "state": "perk",
+              "score": 0.926,
+              "margin": 0.139,
+              "template": "hyperfocus",
+              "name": "Hyperfocus"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 0.989,
+          "slots": [
+            {
+              "center": [
+                993,
+                644
+              ],
+              "state": "perk",
+              "score": 0.955,
+              "margin": 0.196,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1065,
+                644
+              ],
+              "state": "unknown",
+              "score": 0.959,
+              "margin": 0.197,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1137,
+                644
+              ],
+              "state": "perk",
+              "score": 0.974,
+              "margin": 0.103,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1210,
+                644
+              ],
+              "state": "perk",
+              "score": 0.968,
+              "margin": 0.156,
+              "template": "five-moves-ahead",
+              "name": "Five Moves Ahead"
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 0.988,
+          "slots": [
+            {
+              "center": [
+                993,
+                796
+              ],
+              "state": "perk",
+              "score": 0.957,
+              "margin": 0.181,
+              "template": "smash-hit",
+              "name": "Smash Hit"
+            },
+            {
+              "center": [
+                1065,
+                796
+              ],
+              "state": "perk",
+              "score": 0.926,
+              "margin": 0.145,
+              "template": "fixated",
+              "name": "Fixated"
+            },
+            {
+              "center": [
+                1137,
+                796
+              ],
+              "state": "perk",
+              "score": 0.979,
+              "margin": 0.161,
+              "template": "felix-1",
+              "name": "Five Moves Ahead"
+            },
+            {
+              "center": [
+                1210,
+                796
+              ],
+              "state": "perk",
+              "score": 0.899,
+              "margin": 0.12,
+              "template": "dark-sense",
+              "name": "Dark Sense"
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        0.975,
+        0.986,
+        0.987
+      ]
+    },
+    {
+      "file": "m09-hud.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.18,
+        0.216,
+        0.14
+      ]
+    },
+    {
+      "file": "m09-players.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.987,
+          "slots": [
+            {
+              "center": [
+                993,
+                340
+              ],
+              "state": "perk",
+              "score": 0.952,
+              "margin": 0.198,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1065,
+                340
+              ],
+              "state": "perk",
+              "score": 0.987,
+              "margin": 0.121,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1137,
+                340
+              ],
+              "state": "perk",
+              "score": 0.979,
+              "margin": 0.161,
+              "template": "felix-1",
+              "name": "Five Moves Ahead"
+            },
+            {
+              "center": [
+                1210,
+                340
+              ],
+              "state": "perk",
+              "score": 0.937,
+              "margin": 0.144,
+              "template": "dramaturgy",
+              "name": "Dramaturgy"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 0.989,
+          "slots": [
+            {
+              "center": [
+                993,
+                492
+              ],
+              "state": "perk",
+              "score": 0.928,
+              "margin": 0.215,
+              "template": "last-stand",
+              "name": "Last Stand"
+            },
+            {
+              "center": [
+                1065,
+                492
+              ],
+              "state": "perk",
+              "score": 0.963,
+              "margin": 0.274,
+              "template": "felix-3",
+              "name": "Lithe"
+            },
+            {
+              "center": [
+                1137,
+                492
+              ],
+              "state": "perk",
+              "score": 0.945,
+              "margin": 0.22,
+              "template": "flashbang",
+              "name": "Flashbang"
+            },
+            {
+              "center": [
+                1210,
+                492
+              ],
+              "state": "perk",
+              "score": 0.947,
+              "margin": 0.225,
+              "template": "scene-partner",
+              "name": "Scene Partner"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 0.988,
+          "slots": [
+            {
+              "center": [
+                993,
+                644
+              ],
+              "state": "unknown",
+              "score": 0.96,
+              "margin": 0.207,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1065,
+                644
+              ],
+              "state": "perk",
+              "score": 0.988,
+              "margin": 0.121,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1137,
+                644
+              ],
+              "state": "perk",
+              "score": 0.949,
+              "margin": 0.199,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1210,
+                644
+              ],
+              "state": "perk",
+              "score": 0.968,
+              "margin": 0.158,
+              "template": "five-moves-ahead",
+              "name": "Five Moves Ahead"
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 0.989,
+          "slots": [
+            {
+              "center": [
+                993,
+                796
+              ],
+              "state": "perk",
+              "score": 0.905,
+              "margin": 0.15,
+              "template": "background-player",
+              "name": "Background Player"
+            },
+            {
+              "center": [
+                1065,
+                796
+              ],
+              "state": "perk",
+              "score": 0.968,
+              "margin": 0.232,
+              "template": "bond",
+              "name": "Bond"
+            },
+            {
+              "center": [
+                1137,
+                796
+              ],
+              "state": "perk",
+              "score": 0.914,
+              "margin": 0.376,
+              "template": "saboteur",
+              "name": "Saboteur"
+            },
+            {
+              "center": [
+                1210,
+                796
+              ],
+              "state": "perk",
+              "score": 0.908,
+              "margin": 0.198,
+              "template": "breakout",
+              "name": "Breakout"
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        0.978,
+        0.988,
+        0.987
+      ]
+    },
+    {
+      "file": "m10-hud.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.212,
+        0.171,
+        0.149
+      ]
+    },
+    {
+      "file": "m10-players.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.963,
+          "slots": [
+            {
+              "center": [
+                994,
+                340
+              ],
+              "state": "perk",
+              "score": 0.938,
+              "margin": 0.214,
+              "template": "poised",
+              "name": "Poised"
+            },
+            {
+              "center": [
+                1066,
+                340
+              ],
+              "state": "perk",
+              "score": 0.941,
+              "margin": 0.124,
+              "template": "dark-sense",
+              "name": "Dark Sense"
+            },
+            {
+              "center": [
+                1138,
+                340
+              ],
+              "state": "perk",
+              "score": 0.961,
+              "margin": 0.198,
+              "template": "iron-will",
+              "name": "Iron Will"
+            },
+            {
+              "center": [
+                1211,
+                340
+              ],
+              "state": "perk",
+              "score": 0.979,
+              "margin": 0.106,
+              "template": "felix-2",
+              "name": "Resilience"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 0.968,
+          "slots": [
+            {
+              "center": [
+                994,
+                492
+              ],
+              "state": "perk",
+              "score": 0.96,
+              "margin": 0.208,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1066,
+                492
+              ],
+              "state": "perk",
+              "score": 0.93,
+              "margin": 0.245,
+              "template": "blast-mine",
+              "name": "Blast Mine"
+            },
+            {
+              "center": [
+                1138,
+                492
+              ],
+              "state": "perk",
+              "score": 0.96,
+              "margin": 0.233,
+              "template": "residual-manifest",
+              "name": "Residual Manifest"
+            },
+            {
+              "center": [
+                1211,
+                492
+              ],
+              "state": "unknown",
+              "score": 0.914,
+              "margin": 0.061
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 0.968,
+          "slots": [
+            {
+              "center": [
+                994,
+                644
+              ],
+              "state": "unknown",
+              "score": 0.959,
+              "margin": 0.186,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1066,
+                644
+              ],
+              "state": "perk",
+              "score": 0.989,
+              "margin": 0.116,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1138,
+                644
+              ],
+              "state": "perk",
+              "score": 0.962,
+              "margin": 0.256,
+              "template": "felix-3",
+              "name": "Lithe"
+            },
+            {
+              "center": [
+                1211,
+                644
+              ],
+              "state": "unknown",
+              "score": 0.904,
+              "margin": 0.061
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 0.968,
+          "slots": [
+            {
+              "center": [
+                994,
+                796
+              ],
+              "state": "perk",
+              "score": 0.94,
+              "margin": 0.175,
+              "template": "iron-will",
+              "name": "Iron Will"
+            },
+            {
+              "center": [
+                1066,
+                796
+              ],
+              "state": "perk",
+              "score": 0.987,
+              "margin": 0.113,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1138,
+                796
+              ],
+              "state": "perk",
+              "score": 0.986,
+              "margin": 0.164,
+              "template": "felix-1",
+              "name": "Five Moves Ahead"
+            },
+            {
+              "center": [
+                1211,
+                796
+              ],
+              "state": "unknown",
+              "score": 0.893,
+              "margin": 0.063
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        0.956,
+        0.946,
+        0.936
+      ]
+    },
+    {
+      "file": "m11-hud.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.18,
+        0.161,
+        0.132
+      ]
+    },
+    {
+      "file": "m11-players.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.964,
+          "slots": [
+            {
+              "center": [
+                994,
+                340
+              ],
+              "state": "perk",
+              "score": 0.937,
+              "margin": 0.212,
+              "template": "poised",
+              "name": "Poised"
+            },
+            {
+              "center": [
+                1066,
+                340
+              ],
+              "state": "perk",
+              "score": 0.944,
+              "margin": 0.122,
+              "template": "dark-sense",
+              "name": "Dark Sense"
+            },
+            {
+              "center": [
+                1138,
+                340
+              ],
+              "state": "perk",
+              "score": 0.959,
+              "margin": 0.194,
+              "template": "iron-will",
+              "name": "Iron Will"
+            },
+            {
+              "center": [
+                1211,
+                340
+              ],
+              "state": "perk",
+              "score": 0.98,
+              "margin": 0.106,
+              "template": "felix-2",
+              "name": "Resilience"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 0.967,
+          "slots": [
+            {
+              "center": [
+                994,
+                492
+              ],
+              "state": "perk",
+              "score": 0.959,
+              "margin": 0.208,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1066,
+                492
+              ],
+              "state": "unknown",
+              "score": 0.968,
+              "margin": 0.201,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1138,
+                492
+              ],
+              "state": "perk",
+              "score": 0.987,
+              "margin": 0.109,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1211,
+                492
+              ],
+              "state": "perk",
+              "score": 0.936,
+              "margin": 0.153,
+              "template": "moment-of-glory",
+              "name": "Moment of Glory"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 0.969,
+          "slots": [
+            {
+              "center": [
+                994,
+                644
+              ],
+              "state": "perk",
+              "score": 0.942,
+              "margin": 0.176,
+              "template": "iron-will",
+              "name": "Iron Will"
+            },
+            {
+              "center": [
+                1066,
+                644
+              ],
+              "state": "perk",
+              "score": 0.954,
+              "margin": 0.178,
+              "template": "any-means-necessary",
+              "name": "Any Means Necessary"
+            },
+            {
+              "center": [
+                1138,
+                644
+              ],
+              "state": "unknown",
+              "score": 0.924,
+              "margin": 0.064
+            },
+            {
+              "center": [
+                1211,
+                644
+              ],
+              "state": "perk",
+              "score": 0.978,
+              "margin": 0.104,
+              "template": "felix-2",
+              "name": "Resilience"
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 0.97,
+          "slots": [
+            {
+              "center": [
+                994,
+                796
+              ],
+              "state": "perk",
+              "score": 0.953,
+              "margin": 0.197,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1066,
+                796
+              ],
+              "state": "perk",
+              "score": 0.987,
+              "margin": 0.115,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1138,
+                796
+              ],
+              "state": "perk",
+              "score": 0.968,
+              "margin": 0.27,
+              "template": "we-re-gonna-live-forever",
+              "name": "We're Gonna Live Forever"
+            },
+            {
+              "center": [
+                1211,
+                796
+              ],
+              "state": "perk",
+              "score": 0.965,
+              "margin": 0.224,
+              "template": "felix-4",
+              "name": "Made for This"
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        0.955,
+        0.947,
+        0.931
+      ]
+    },
+    {
+      "file": "m12-hud.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.3,
+        0.188,
+        0.135
+      ]
+    },
+    {
+      "file": "m12-players.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.968,
+          "slots": [
+            {
+              "center": [
+                993,
+                340
+              ],
+              "state": "perk",
+              "score": 0.933,
+              "margin": 0.162,
+              "template": "fixated",
+              "name": "Fixated"
+            },
+            {
+              "center": [
+                1065,
+                340
+              ],
+              "state": "perk",
+              "score": 0.959,
+              "margin": 0.196,
+              "template": "plot-twist",
+              "name": "Plot Twist"
+            },
+            {
+              "center": [
+                1137,
+                340
+              ],
+              "state": "perk",
+              "score": 0.976,
+              "margin": 0.101,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1210,
+                340
+              ],
+              "state": "perk",
+              "score": 0.957,
+              "margin": 0.178,
+              "template": "champion-of-light",
+              "name": "Champion of Light"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 0.968,
+          "slots": [
+            {
+              "center": [
+                993,
+                492
+              ],
+              "state": "perk",
+              "score": 0.962,
+              "margin": 0.201,
+              "template": "prove-thyself",
+              "name": "Prove Thyself"
+            },
+            {
+              "center": [
+                1065,
+                492
+              ],
+              "state": "perk",
+              "score": 0.921,
+              "margin": 0.293,
+              "template": "potential-energy",
+              "name": "Potential Energy"
+            },
+            {
+              "center": [
+                1137,
+                492
+              ],
+              "state": "unknown",
+              "score": 0.88,
+              "margin": 0.063
+            },
+            {
+              "center": [
+                1210,
+                492
+              ],
+              "state": "perk",
+              "score": 0.932,
+              "margin": 0.297,
+              "template": "friendly-competition",
+              "name": "Friendly Competition"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 0.969,
+          "slots": [
+            {
+              "center": [
+                993,
+                644
+              ],
+              "state": "perk",
+              "score": 0.927,
+              "margin": 0.242,
+              "template": "overcome",
+              "name": "Overcome"
+            },
+            {
+              "center": [
+                1065,
+                644
+              ],
+              "state": "perk",
+              "score": 0.984,
+              "margin": 0.108,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1137,
+                644
+              ],
+              "state": "perk",
+              "score": 0.913,
+              "margin": 0.269,
+              "template": "potential-energy",
+              "name": "Potential Energy"
+            },
+            {
+              "center": [
+                1210,
+                644
+              ],
+              "state": "unknown",
+              "score": 0.882,
+              "margin": 0.061
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 0.969,
+          "slots": [
+            {
+              "center": [
+                993,
+                796
+              ],
+              "state": "unknown",
+              "score": 0.962,
+              "margin": 0.178,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1065,
+                796
+              ],
+              "state": "perk",
+              "score": 0.984,
+              "margin": 0.108,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1137,
+                796
+              ],
+              "state": "perk",
+              "score": 0.927,
+              "margin": 0.225,
+              "template": "felix-3",
+              "name": "Lithe"
+            },
+            {
+              "center": [
+                1210,
+                796
+              ],
+              "state": "unknown",
+              "score": 0.882,
+              "margin": 0.057
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        0.914,
+        0.892,
+        0.898
+      ]
+    },
+    {
+      "file": "m13-hud.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.194,
+        0.217,
+        0.243
+      ]
+    },
+    {
+      "file": "m13-players.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.967,
+          "slots": [
+            {
+              "center": [
+                993,
+                340
+              ],
+              "state": "unknown",
+              "score": 0.966,
+              "margin": 0.174,
+              "template": "down-to-the-last",
+              "candidateNames": [
+                "Down to the Last",
+                "Sole Survivor"
+              ]
+            },
+            {
+              "center": [
+                1065,
+                340
+              ],
+              "state": "perk",
+              "score": 0.953,
+              "margin": 0.133,
+              "template": "extrasensory-perception",
+              "name": "Extrasensory Perception"
+            },
+            {
+              "center": [
+                1137,
+                340
+              ],
+              "state": "perk",
+              "score": 0.945,
+              "margin": 0.235,
+              "template": "deliverance",
+              "name": "Deliverance"
+            },
+            {
+              "center": [
+                1210,
+                340
+              ],
+              "state": "perk",
+              "score": 0.957,
+              "margin": 0.208,
+              "template": "adrenaline",
+              "name": "Adrenaline"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 0.969,
+          "slots": [
+            {
+              "center": [
+                993,
+                492
+              ],
+              "state": "perk",
+              "score": 0.959,
+              "margin": 0.258,
+              "template": "deliverance",
+              "name": "Deliverance"
+            },
+            {
+              "center": [
+                1065,
+                492
+              ],
+              "state": "perk",
+              "score": 0.983,
+              "margin": 0.2,
+              "template": "inventory-finesse",
+              "name": "Finesse"
+            },
+            {
+              "center": [
+                1137,
+                492
+              ],
+              "state": "perk",
+              "score": 0.93,
+              "margin": 0.21,
+              "template": "flashbang",
+              "name": "Flashbang"
+            },
+            {
+              "center": [
+                1210,
+                492
+              ],
+              "state": "perk",
+              "score": 0.929,
+              "margin": 0.199,
+              "template": "background-player",
+              "name": "Background Player"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 0.969,
+          "slots": [
+            {
+              "center": [
+                993,
+                644
+              ],
+              "state": "perk",
+              "score": 0.949,
+              "margin": 0.161,
+              "template": "come-and-get-me",
+              "name": "Come and Get Me!"
+            },
+            {
+              "center": [
+                1065,
+                644
+              ],
+              "state": "perk",
+              "score": 0.959,
+              "margin": 0.171,
+              "template": "babysitter",
+              "name": "Babysitter"
+            },
+            {
+              "center": [
+                1137,
+                644
+              ],
+              "state": "perk",
+              "score": 0.967,
+              "margin": 0.202,
+              "template": "borrowed-time",
+              "name": "Borrowed Time"
+            },
+            {
+              "center": [
+                1210,
+                644
+              ],
+              "state": "perk",
+              "score": 0.962,
+              "margin": 0.181,
+              "template": "no-one-left-behind",
+              "name": "No One Left Behind"
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 0.969,
+          "slots": [
+            {
+              "center": [
+                993,
+                796
+              ],
+              "state": "unknown",
+              "score": 0.867,
+              "margin": 0.36
+            },
+            {
+              "center": [
+                1065,
+                796
+              ],
+              "state": "perk",
+              "score": 0.911,
+              "margin": 0.256,
+              "template": "boon-circle-of-healing",
+              "name": "Boon: Circle of Healing"
+            },
+            {
+              "center": [
+                1137,
+                796
+              ],
+              "state": "perk",
+              "score": 0.922,
+              "margin": 0.264,
+              "template": "boon-dark-theory",
+              "name": "Boon: Dark Theory"
+            },
+            {
+              "center": [
+                1210,
+                796
+              ],
+              "state": "perk",
+              "score": 0.938,
+              "margin": 0.194,
+              "template": "inventory-do-no-harm",
+              "name": "Do No Harm"
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        0.904,
+        0.888,
+        0.899
+      ]
+    },
+    {
+      "file": "m14-hud.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.217,
+        0.184,
+        0.166
+      ]
+    },
+    {
+      "file": "m14-players.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.942,
+          "slots": [
+            {
+              "center": [
+                993,
+                340
+              ],
+              "state": "perk",
+              "score": 0.947,
+              "margin": 0.22,
+              "template": "adrenaline",
+              "name": "Adrenaline"
+            },
+            {
+              "center": [
+                1065,
+                340
+              ],
+              "state": "perk",
+              "score": 0.935,
+              "margin": 0.265,
+              "template": "balanced-landing",
+              "name": "Balanced Landing"
+            },
+            {
+              "center": [
+                1137,
+                340
+              ],
+              "state": "perk",
+              "score": 0.968,
+              "margin": 0.124,
+              "template": "resilience",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1210,
+                340
+              ],
+              "state": "perk",
+              "score": 0.951,
+              "margin": 0.169,
+              "template": "five-moves-ahead",
+              "name": "Five Moves Ahead"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 0.947,
+          "slots": [
+            {
+              "center": [
+                993,
+                492
+              ],
+              "state": "perk",
+              "score": 0.955,
+              "margin": 0.276,
+              "template": "self-care",
+              "name": "Self-Care"
+            },
+            {
+              "center": [
+                1065,
+                492
+              ],
+              "state": "perk",
+              "score": 0.923,
+              "margin": 0.205,
+              "template": "lucky-break",
+              "name": "Lucky Break"
+            },
+            {
+              "center": [
+                1137,
+                492
+              ],
+              "state": "perk",
+              "score": 0.933,
+              "margin": 0.227,
+              "template": "botany-knowledge",
+              "name": "Botany Knowledge"
+            },
+            {
+              "center": [
+                1210,
+                492
+              ],
+              "state": "perk",
+              "score": 0.872,
+              "margin": 0.222,
+              "template": "overcome",
+              "name": "Overcome"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 0.947,
+          "slots": [
+            {
+              "center": [
+                993,
+                644
+              ],
+              "state": "unknown",
+              "score": 0.819,
+              "margin": 0.025
+            },
+            {
+              "center": [
+                1065,
+                644
+              ],
+              "state": "perk",
+              "score": 0.931,
+              "margin": 0.177,
+              "template": "no-one-left-behind",
+              "name": "No One Left Behind"
+            },
+            {
+              "center": [
+                1137,
+                644
+              ],
+              "state": "perk",
+              "score": 0.921,
+              "margin": 0.158,
+              "template": "unbreakable",
+              "name": "Unbreakable"
+            },
+            {
+              "center": [
+                1210,
+                644
+              ],
+              "state": "perk",
+              "score": 0.95,
+              "margin": 0.169,
+              "template": "five-moves-ahead",
+              "name": "Five Moves Ahead"
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 0.948,
+          "slots": [
+            {
+              "center": [
+                993,
+                796
+              ],
+              "state": "perk",
+              "score": 0.94,
+              "margin": 0.169,
+              "template": "one-two-three-four",
+              "name": "One-Two-Three-Four!"
+            },
+            {
+              "center": [
+                1065,
+                796
+              ],
+              "state": "unknown",
+              "score": 0.808,
+              "margin": 0.023
+            },
+            {
+              "center": [
+                1137,
+                796
+              ],
+              "state": "perk",
+              "score": 0.893,
+              "margin": 0.135,
+              "template": "hyperfocus",
+              "name": "Hyperfocus"
+            },
+            {
+              "center": [
+                1210,
+                796
+              ],
+              "state": "perk",
+              "score": 0.895,
+              "margin": 0.24,
+              "template": "felix-3",
+              "name": "Lithe"
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        0.818,
+        0.776,
+        0.834
+      ]
+    },
+    {
+      "file": "s01-loading.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "file": "s01-lobby.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.171,
+        0.169,
+        0.141
+      ]
+    },
+    {
+      "file": "s01-score.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.241,
+        0.232,
+        0.191
+      ]
+    },
+    {
+      "file": "s02-menu.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.645,
+        0.319,
+        0.244
+      ]
+    },
+    {
+      "file": "s02-score.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.238,
+        0.226,
+        0.143
+      ]
+    },
+    {
+      "file": "s03-loadout.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.198,
+        0.242,
+        0.284
+      ]
+    }
+  ],
+  "metrics": {
+    "holdout": {
+      "positiveFrames": 14,
+      "negativeFrames": 20,
+      "unsupportedNegatives": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0,
+      "visibleSlots": 224,
+      "labeledVisibleSlots": 224,
+      "knownPerks": 224,
+      "namedKnownPerks": 193,
+      "namedOnLabeledSlots": 193,
+      "correctNames": 193,
+      "namedOnUnlabeledSlots": 0,
+      "emptySlots": 0,
+      "correctEmpty": 0,
+      "expectedRows": 56,
+      "missedRows": 0,
+      "extraRows": 0,
+      "aliasOnlyLabels": 18,
+      "correctAliasFamilies": 17,
+      "namedAccuracy": 1.0,
+      "knownPerkCoverage": 0.8616071428571429,
+      "correctKnownPerkCoverage": 0.8616071428571429
+    }
+  }
+}

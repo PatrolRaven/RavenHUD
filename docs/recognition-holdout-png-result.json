@@ -1,0 +1,305 @@
+{
+  "profile": "dbd-steam-en-1440p-2026-12-17",
+  "frames": [
+    {
+      "file": "m01-hud.png",
+      "size": [
+        2548,
+        1439
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.253,
+        0.172,
+        0.258
+      ]
+    },
+    {
+      "file": "m01-killer-power.png",
+      "size": [
+        2542,
+        1385
+      ],
+      "matchDetails": true,
+      "rows": [],
+      "headerScores": [
+        0.987,
+        0.992,
+        0.99
+      ]
+    },
+    {
+      "file": "m01-players.png",
+      "size": [
+        2543,
+        1382
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.999,
+          "slots": [
+            {
+              "center": [
+                993,
+                340
+              ],
+              "state": "perk",
+              "score": 0.968,
+              "margin": 0.281,
+              "template": "felix-3",
+              "name": "Lithe"
+            },
+            {
+              "center": [
+                1065,
+                340
+              ],
+              "state": "perk",
+              "score": 0.971,
+              "margin": 0.201,
+              "template": "champion-of-light",
+              "name": "Champion of Light"
+            },
+            {
+              "center": [
+                1137,
+                340
+              ],
+              "state": "perk",
+              "score": 0.927,
+              "margin": 0.244,
+              "template": "blast-mine",
+              "name": "Blast Mine"
+            },
+            {
+              "center": [
+                1210,
+                340
+              ],
+              "state": "perk",
+              "score": 0.987,
+              "margin": 0.12,
+              "template": "felix-2",
+              "name": "Resilience"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 1.0,
+          "slots": [
+            {
+              "center": [
+                993,
+                492
+              ],
+              "state": "perk",
+              "score": 0.932,
+              "margin": 0.184,
+              "template": "iron-will",
+              "name": "Iron Will"
+            },
+            {
+              "center": [
+                1065,
+                492
+              ],
+              "state": "perk",
+              "score": 0.976,
+              "margin": 0.244,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1137,
+                492
+              ],
+              "state": "unknown",
+              "score": 0.949,
+              "margin": 0.187,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1210,
+                492
+              ],
+              "state": "perk",
+              "score": 0.909,
+              "margin": 0.174,
+              "template": "background-player",
+              "name": "Background Player"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 1.0,
+          "slots": [
+            {
+              "center": [
+                993,
+                644
+              ],
+              "state": "perk",
+              "score": 0.987,
+              "margin": 0.12,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1065,
+                644
+              ],
+              "state": "perk",
+              "score": 0.976,
+              "margin": 0.244,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1137,
+                644
+              ],
+              "state": "perk",
+              "score": 0.979,
+              "margin": 0.159,
+              "template": "felix-1",
+              "name": "Five Moves Ahead"
+            },
+            {
+              "center": [
+                1210,
+                644
+              ],
+              "state": "perk",
+              "score": 0.979,
+              "margin": 0.207,
+              "template": "inventory-finesse",
+              "name": "Finesse"
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 1.0,
+          "slots": [
+            {
+              "center": [
+                993,
+                796
+              ],
+              "state": "perk",
+              "score": 0.968,
+              "margin": 0.154,
+              "template": "five-moves-ahead",
+              "name": "Five Moves Ahead"
+            },
+            {
+              "center": [
+                1065,
+                796
+              ],
+              "state": "perk",
+              "score": 0.911,
+              "margin": 0.198,
+              "template": "wide-open-throttle",
+              "name": "Wide Open Throttle"
+            },
+            {
+              "center": [
+                1137,
+                796
+              ],
+              "state": "perk",
+              "score": 0.952,
+              "margin": 0.231,
+              "template": "inventory-do-no-harm",
+              "name": "Do No Harm"
+            },
+            {
+              "center": [
+                1210,
+                796
+              ],
+              "state": "perk",
+              "score": 0.956,
+              "margin": 0.218,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        1.0,
+        0.999,
+        0.999
+      ]
+    },
+    {
+      "file": "m01-quests.png",
+      "size": [
+        2550,
+        1388
+      ],
+      "matchDetails": true,
+      "rows": [],
+      "headerScores": [
+        0.987,
+        0.988,
+        0.995
+      ]
+    },
+    {
+      "file": "s01-lobby.png",
+      "size": [
+        2560,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.195,
+        0.196,
+        0.153
+      ]
+    }
+  ],
+  "metrics": {
+    "holdout": {
+      "positiveFrames": 3,
+      "negativeFrames": 2,
+      "unsupportedNegatives": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0,
+      "visibleSlots": 16,
+      "labeledVisibleSlots": 16,
+      "knownPerks": 16,
+      "namedKnownPerks": 15,
+      "namedOnLabeledSlots": 15,
+      "correctNames": 15,
+      "namedOnUnlabeledSlots": 0,
+      "emptySlots": 0,
+      "correctEmpty": 0,
+      "expectedRows": 4,
+      "missedRows": 0,
+      "extraRows": 0,
+      "aliasOnlyLabels": 1,
+      "correctAliasFamilies": 1,
+      "namedAccuracy": 1.0,
+      "knownPerkCoverage": 0.9375,
+      "correctKnownPerkCoverage": 0.9375
+    }
+  }
+}

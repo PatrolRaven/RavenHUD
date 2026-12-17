@@ -1,0 +1,1035 @@
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using WinForms = System.Windows.Forms;
+
+namespace RavenHud;
+
+public partial class PreviewWindow : Window
+{
+    private const int DefaultPosition = 7;
+    private const double DefaultScale = 100;
+    private const double DefaultOpacity = 88;
+
+    private readonly RadioButton[] positionButtons = new RadioButton[9];
+    private readonly NativeRecognizer recognizer = new();
+    private readonly WindowCaptureService capture = new();
+    private readonly GlobalHotKey hotKey = new();
+    private readonly DispatcherTimer liveTimer;
+    private readonly UserSettings settings;
+
+    private OverlayWindow? overlay;
+    private WinForms.NotifyIcon? trayIcon;
+    private FileSystemWatcher? folderWatcher;
+    private CancellationTokenSource? recognitionCts;
+    private CancellationTokenSource? catalogCts;
+    private TeamSnapshot currentSnapshot = TeamSnapshot.Demo;
+    private int position = DefaultPosition;
+    private string? frameName;
+    private string? framePath;
+    private string? activeWatchFolder;
+    private bool overlayHiddenByHotKey;
+    private bool initializing = true;
+    private int liveProcessing;
+    private long lastLiveFrameTicks;
+    private bool liveCaptureWasInterrupted;
+
+    public PreviewWindow()
+    {
+        InitializeComponent();
+        settings = SettingsStore.Load();
+
+        string[] names =
+        [
+            "Сверху слева", "Сверху по центру", "Сверху справа",
+            "Слева по центру", "В центре", "Справа по центру",
+            "Снизу слева", "Снизу по центру", "Снизу справа"
+        ];
+        string[] marks = ["↖", "↑", "↗", "←", "·", "→", "↙", "↓", "↘"];
+
+        position = Math.Clamp(settings.Position, 0, 8);
+        for (int i = 0; i < positionButtons.Length; i++)
+        {
+            RadioButton button = new()
+            {
+                Content = marks[i], GroupName = "Position", Tag = i, IsChecked = i == position,
+                Margin = new Thickness(2), Padding = new Thickness(4), MinHeight = 28, FontSize = 14,
+                Style = (Style)FindResource("Option"), ToolTip = names[i]
+            };
+            AutomationProperties.SetName(button, names[i]);
+            button.Checked += (_, _) =>
+            {
+                position = (int)button.Tag;
+                SaveCurrentSettings();
+                Refresh();
+            };
+            positionButtons[i] = button;
+            Positions.Children.Add(button);
+        }
+
+        Cards.IsChecked = settings.CardsLayout;
+        Column.IsChecked = !settings.CardsLayout;
+        Scale.Value = Math.Clamp(settings.Scale, Scale.Minimum, Scale.Maximum);
+        HudOpacity.Value = Math.Clamp(settings.HudOpacity, HudOpacity.Minimum, HudOpacity.Maximum);
+        HideOnFocusLossCheck.IsChecked = settings.HideOnFocusLoss;
+        RussianPerksCheck.IsChecked = settings.RussianPerkNames;
+        HighlightKeyPerksCheck.IsChecked = settings.HighlightKeyPerks;
+        MinimizeToTrayCheck.IsChecked = settings.MinimizeToTray;
+
+        foreach (HotKeyPreset preset in GlobalHotKey.Presets)
+            HotKeyCombo.Items.Add(preset.Label);
+        int hkIndex = Array.FindIndex(GlobalHotKey.Presets, p => string.Equals(p.Id, settings.HotKey, StringComparison.OrdinalIgnoreCase));
+        HotKeyCombo.SelectedIndex = hkIndex >= 0 ? hkIndex : 0;
+
+        capture.FrameCaptured += OnLiveFrameCaptured;
+        capture.CaptureClosed += OnLiveCaptureClosed;
+        capture.CaptureError += OnLiveCaptureError;
+        hotKey.Pressed += OnHotKeyPressed;
+
+        liveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+        liveTimer.Tick += OnLiveTimerTick;
+
+        SetupTrayIcon();
+        initializing = false;
+
+        Loaded += async (_, _) =>
+        {
+            overlay = new OverlayWindow { Owner = this };
+            overlay.Show();
+            hotKey.Attach(this);
+            ApplySelectedHotKey();
+            PopulateWindows();
+            Refresh();
+            liveTimer.Start();
+            await HandleCommandLineArgsAsync();
+        };
+        Closed += (_, _) =>
+        {
+            liveTimer.Stop();
+            StopWatchingFolder();
+            capture.Dispose();
+            hotKey.Dispose();
+            recognitionCts?.Cancel();
+            catalogCts?.Cancel();
+            if (trayIcon is not null)
+            {
+                trayIcon.Visible = false;
+                trayIcon.Dispose();
+                trayIcon = null;
+            }
+            overlay?.Close();
+        };
+        LocationChanged += PreviewChanged;
+        SizeChanged += PreviewChanged;
+        StateChanged += OnWindowStateChanged;
+        DpiChanged += (_, _) => Dispatcher.InvokeAsync(Refresh);
+    }
+
+    private void SetupTrayIcon()
+    {
+        WinForms.ContextMenuStrip menu = new();
+        menu.Items.Add("Открыть RavenHUD", null, (_, _) => Dispatcher.Invoke(RestoreFromTray));
+        menu.Items.Add("Показать / скрыть оверлей", null, (_, _) => Dispatcher.Invoke(OnHotKeyPressed));
+        menu.Items.Add("Очистить матч", null, (_, _) => Dispatcher.Invoke(() => ClearMatch(this, new RoutedEventArgs())));
+        menu.Items.Add(new WinForms.ToolStripSeparator());
+        menu.Items.Add("Выход", null, (_, _) => Dispatcher.Invoke(Close));
+
+        trayIcon = new WinForms.NotifyIcon
+        {
+            Text = "RavenHUD",
+            Icon = System.Drawing.SystemIcons.Application,
+            ContextMenuStrip = menu,
+            Visible = false
+        };
+        trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(RestoreFromTray);
+    }
+
+    private void OnWindowStateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Minimized && MinimizeToTrayCheck.IsChecked == true && trayIcon is not null)
+        {
+            trayIcon.Visible = true;
+            Hide();
+        }
+        Refresh();
+    }
+
+    private void RestoreFromTray()
+    {
+        if (trayIcon is not null)
+            trayIcon.Visible = false;
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+        Refresh();
+    }
+
+    private async Task HandleCommandLineArgsAsync()
+    {
+        string[] args = Environment.GetCommandLineArgs();
+        for (int i = 1; i < args.Length; i++)
+        {
+            if (args[i] == "--frame" && i + 1 < args.Length && File.Exists(args[i + 1]))
+            {
+                await LoadFrameAsync(args[i + 1], autoRecognize: true);
+            }
+            else if (args[i] == "--wgc-self-test" && i + 1 < args.Length)
+            {
+                await RunWgcSelfTestAsync(args[i + 1]);
+            }
+            else if (args[i] == "--bench-native" && i + 3 < args.Length)
+            {
+                await RunNativeBenchmarkAsync(args[i + 1], args[i + 2], args[i + 3]);
+            }
+        }
+    }
+
+    private async Task RunNativeBenchmarkAsync(string dirPath, string labelsPath, string reportPath)
+    {
+        List<string> lines = [];
+        try
+        {
+            (bool ok, string msg) = await Task.Run(() => recognizer.EnsureLoaded(settings.AssetsDir));
+            lines.Add($"loaded={ok} msg={msg}");
+            if (!ok)
+            {
+                File.WriteAllLines(reportPath, lines, Encoding.UTF8);
+                Close();
+                return;
+            }
+
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(labelsPath, Encoding.UTF8));
+            int pos = 0, neg = 0, fp = 0, fn = 0, expectedRows = 0, missedRows = 0;
+            int known = 0, named = 0, correct = 0, aliasTotal = 0, aliasOk = 0;
+            long totalMs = 0;
+            int frameCount = 0;
+
+            foreach (JsonElement item in doc.RootElement.EnumerateArray())
+            {
+                string file = item.GetProperty("file").GetString()!;
+                bool expectMd = item.GetProperty("matchDetails").GetBoolean();
+                string full = Path.Combine(dirPath, file);
+                RecognitionOutcome res = await Task.Run(() => recognizer.RecognizeFile(full, settings.AssetsDir));
+                totalMs += res.ElapsedMs;
+                frameCount++;
+
+                if (expectMd) pos++; else neg++;
+                if (res.MatchDetails && !expectMd) { fp++; lines.Add($"FP: {file}"); }
+                if (!res.MatchDetails && expectMd) { fn++; lines.Add($"FN: {file}"); }
+                if (!expectMd) continue;
+
+                JsonElement truthRows = item.GetProperty("rows");
+                Dictionary<int, PerkSlot[]> actualRows = res.Snapshot?.Rows.ToDictionary(r => r.RowNumber, r => r.Slots) ?? [];
+
+                foreach (JsonProperty rp in truthRows.EnumerateObject())
+                {
+                    int rowNum = int.Parse(rp.Name);
+                    expectedRows++;
+                    if (!actualRows.TryGetValue(rowNum, out PerkSlot[]? actualSlots))
+                    {
+                        missedRows++;
+                        actualSlots = Enumerable.Repeat(new PerkSlot(PerkSlotState.Unknown, null, [], null, 0), 4).ToArray();
+                    }
+                    int sIdx = 0;
+                    foreach (JsonElement truthSlot in rp.Value.EnumerateArray())
+                    {
+                        PerkSlot actual = actualSlots[sIdx++];
+                        if (truthSlot.ValueKind == JsonValueKind.Array)
+                        {
+                            known++;
+                            aliasTotal++;
+                            HashSet<string> expectedSet = truthSlot.EnumerateArray().Select(x => x.GetString() ?? "").ToHashSet();
+                            if (actual.CandidateNames.Length > 0 && expectedSet.SetEquals(actual.CandidateNames))
+                                aliasOk++;
+                        }
+                        else if (truthSlot.ValueKind == JsonValueKind.String)
+                        {
+                            string truth = truthSlot.GetString()!;
+                            if (truth.Length > 0)
+                            {
+                                known++;
+                                if (actual.State == PerkSlotState.Perk && !string.IsNullOrWhiteSpace(actual.Name))
+                                {
+                                    named++;
+                                    if (string.Equals(actual.Name, truth, StringComparison.Ordinal))
+                                        correct++;
+                                    else
+                                        lines.Add($"WRONG: {file} R{rowNum}S{sIdx} truth={truth} pred={actual.Name} sc={actual.Score}");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            double acc = named > 0 ? (double)correct / named * 100 : 0;
+            double cov = known > 0 ? (double)named / known * 100 : 0;
+            double avgMs = frameCount > 0 ? (double)totalMs / frameCount : 0;
+            lines.Add($"SUMMARY pos={pos} neg={neg} fp={fp} fn={fn} rows={expectedRows - missedRows}/{expectedRows} acc={correct}/{named} ({acc:F2}%) cov={named}/{known} ({cov:F2}%) alias={aliasOk}/{aliasTotal} avgMs={avgMs:F1}");
+        }
+        catch (Exception ex)
+        {
+            lines.Add($"ERROR: {ex}");
+        }
+        finally
+        {
+            File.WriteAllLines(reportPath, lines, Encoding.UTF8);
+            Close();
+        }
+    }
+
+    private async Task RunWgcSelfTestAsync(string reportPath)
+    {
+        List<string> log = [];
+        try
+        {
+            string currentHk = GlobalHotKey.Presets[Math.Max(0, HotKeyCombo.SelectedIndex)].Id;
+            using GlobalHotKey conflictProbe = new();
+            conflictProbe.Attach(this);
+            (bool conflictOk, string conflictMsg) = conflictProbe.Register(currentHk);
+            log.Add($"hotkey_conflict_detected={!conflictOk} msg={conflictMsg}");
+            ApplySelectedHotKey();
+
+            double prevScale = Scale.Value;
+            Scale.Value = 95;
+            UserSettings reloaded = SettingsStore.Load();
+            log.Add($"settings_saved_scale={reloaded.Scale:0} hotkey={reloaded.HotKey}");
+            Scale.Value = prevScale;
+
+            string[] sequence =
+            [
+                @"C:\Users\georg\AppData\Local\Temp\RavenHud-holdout-yt-1440p\m01-players.png",
+                @"C:\Users\georg\AppData\Local\Temp\RavenHud-holdout-yt-1440p\m01-hud.png",
+                @"C:\Users\georg\AppData\Local\Temp\RavenHud-holdout-yt-1440p\m02-players.png",
+                @"C:\Users\georg\AppData\Local\Temp\RavenHud-holdout-yt-1440p\s01-loading.png",
+                @"C:\Users\georg\AppData\Local\Temp\RavenHud-holdout-yt-1440p\m03-players.png",
+                @"C:\Users\georg\AppData\Local\Temp\RavenHud-holdout-yt-1440p\s02-score.png"
+            ];
+
+            Image stageImage = new() { Stretch = Stretch.Fill };
+            Window stage = new()
+            {
+                Title = "RavenHUD WGC Stage",
+                WindowStyle = WindowStyle.None,
+                ResizeMode = ResizeMode.NoResize,
+                Left = 0,
+                Top = 0,
+                Width = SystemParameters.PrimaryScreenWidth,
+                Height = SystemParameters.PrimaryScreenHeight,
+                Background = Brushes.Black,
+                ShowInTaskbar = false,
+                Content = stageImage
+            };
+
+            void ShowStageFile(string p)
+            {
+                BitmapImage bmp = new();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.UriSource = new Uri(p, UriKind.Absolute);
+                bmp.EndInit();
+                bmp.Freeze();
+                stageImage.Source = bmp;
+            }
+
+            ShowStageFile(sequence[1]);
+            stage.Show();
+            await Task.Delay(300);
+
+            nint stageHwnd = new WindowInteropHelper(stage).Handle;
+            await Task.Run(() => recognizer.EnsureLoaded(settings.AssetsDir));
+            StartCaptureOnHandle(stageHwnd, stage.Title);
+            await Task.Delay(400);
+
+            string[] labels = ["match1_players", "match1_hud_kept", "match2_players_updated", "loading_reset", "match3_players", "scoreboard_reset"];
+            for (int step = 0; step < sequence.Length; step++)
+            {
+                ShowStageFile(sequence[step]);
+                await Task.Delay(700);
+                int named = currentSnapshot.Rows.Sum(r => r.Slots.Count(s => s.State == PerkSlotState.Perk));
+                log.Add($"step={labels[step]} state={currentSnapshot.StateKind} rows={currentSnapshot.Rows.Length} named={named} status={currentSnapshot.SummaryText}");
+            }
+
+            stage.Close();
+            await Task.Delay(500);
+            log.Add($"after_close state={currentSnapshot.StateKind} rows={currentSnapshot.Rows.Length} capturing={capture.IsCapturing}");
+        }
+        catch (Exception ex)
+        {
+            log.Add($"ERROR: {ex}");
+        }
+        finally
+        {
+            StopWindowCapture();
+            File.WriteAllLines(reportPath, log, Encoding.UTF8);
+            Close();
+        }
+    }
+
+    private void PreviewChanged(object sender, RoutedEventArgs e)
+    {
+        SaveCurrentSettings();
+        Refresh();
+    }
+
+    private void PreviewChanged(object? sender, EventArgs e) => Refresh();
+
+    private void SettingsToggleChanged(object sender, RoutedEventArgs e)
+    {
+        SaveCurrentSettings();
+        Refresh();
+    }
+
+    private void PerkLanguageChanged(object sender, RoutedEventArgs e)
+    {
+        if (initializing)
+            return;
+        SaveCurrentSettings();
+        ApplySnapshot(currentSnapshot, currentSnapshot.StateKind);
+    }
+
+    private void HotKeyChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (initializing)
+            return;
+        ApplySelectedHotKey();
+        SaveCurrentSettings();
+    }
+
+    private void ApplySelectedHotKey()
+    {
+        int idx = HotKeyCombo.SelectedIndex;
+        if (idx < 0 || idx >= GlobalHotKey.Presets.Length)
+            return;
+        HotKeyPreset preset = GlobalHotKey.Presets[idx];
+        (bool ok, string status) = hotKey.Register(preset.Id);
+        HotKeyStatus.Text = status;
+        HotKeyStatus.Foreground = (Brush)(ok ? FindResource("Muted") : new SolidColorBrush(Color.FromRgb(235, 134, 108)));
+    }
+
+    private void OnHotKeyPressed()
+    {
+        overlayHiddenByHotKey = !overlayHiddenByHotKey;
+        if (overlayHiddenByHotKey)
+            SetLiveStatus(LiveStateKind.Waiting, "Оверлей скрыт горячей клавишей");
+        else
+            SetLiveStatus(currentSnapshot.StateKind, currentSnapshot.SummaryText);
+        Refresh();
+    }
+
+    private void ScreenOverlayChanged(object sender, RoutedEventArgs e)
+    {
+        if (overlay is null)
+            return;
+
+        bool screenMode = ScreenOverlayToggle.IsChecked == true;
+        overlay.Owner = screenMode ? null : this;
+        Refresh();
+    }
+
+    private async void DownloadCatalog(object sender, RoutedEventArgs e)
+    {
+        string? recDir = recognizer.FindRecognitionDir();
+        if (recDir is null)
+        {
+            SetLiveStatus(LiveStateKind.CaptureError, "Папка recognition/ не найдена рядом с RavenHud.exe.");
+            return;
+        }
+
+        string assetsDir = recognizer.FindAssetsPath(settings.AssetsDir) ?? NativeRecognizer.GetDefaultAssetsDir();
+        catalogCts?.Cancel();
+        catalogCts = new CancellationTokenSource();
+        DownloadCatalogButton.IsEnabled = false;
+        SetLiveStatus(LiveStateKind.Processing, "Проверка и загрузка каталога (179 значков)…");
+
+        try
+        {
+            Progress<(int done, int total)> progress = new(p =>
+            {
+                SetLiveStatus(LiveStateKind.Processing, $"Загрузка каталога: {p.done} / {p.total}…");
+            });
+            (int downloaded, int verified, int total) = await CatalogDownloader.EnsureCatalogAsync(
+                recDir, assetsDir, progress, catalogCts.Token);
+            settings.AssetsDir = assetsDir;
+            SaveCurrentSettings();
+            recognizer.Invalidate();
+            SetLiveStatus(LiveStateKind.Ready, $"Каталог готов: {total} значков (скачано {downloaded}, проверено {verified}).");
+        }
+        catch (OperationCanceledException)
+        {
+            SetLiveStatus(LiveStateKind.Waiting, "Загрузка каталога отменена.");
+        }
+        catch (Exception ex)
+        {
+            SetLiveStatus(LiveStateKind.CaptureError, $"Ошибка загрузки каталога: {ex.Message}");
+        }
+        finally
+        {
+            DownloadCatalogButton.IsEnabled = true;
+        }
+    }
+
+    private async void PickLayoutReference(object sender, RoutedEventArgs e)
+    {
+        OpenFileDialog picker = new()
+        {
+            Title = "Выберите ваш скриншот Match Details → Players (1080p / 1440p / 4K)",
+            Filter = "Изображения (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp"
+        };
+        if (picker.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            string assetsDir = !string.IsNullOrWhiteSpace(settings.AssetsDir)
+                ? settings.AssetsDir
+                : NativeRecognizer.GetDefaultAssetsDir();
+            Directory.CreateDirectory(assetsDir);
+            string dest = Path.Combine(assetsDir, "match-details.png");
+
+            // Normalize any chosen image format to PNG so both NativeRecognizer and CLI recognize.py can use it.
+            using (FileStream fs = File.OpenRead(picker.FileName))
+            {
+                BitmapDecoder decoder = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                PngBitmapEncoder encoder = new();
+                encoder.Frames.Add(BitmapFrame.Create(decoder.Frames[0]));
+                using FileStream outFs = File.Create(dest);
+                encoder.Save(outFs);
+            }
+
+            settings.AssetsDir = assetsDir;
+            SaveCurrentSettings();
+            recognizer.Invalidate();
+            (bool ok, string msg) = await Task.Run(() => recognizer.EnsureLoaded(assetsDir));
+            SetLiveStatus(ok ? LiveStateKind.Ready : LiveStateKind.CaptureError,
+                ok ? $"Эталон сохранён и проверен ({msg})." : msg);
+        }
+        catch (Exception ex)
+        {
+            SetLiveStatus(LiveStateKind.CaptureError, $"Не удалось сохранить эталон: {ex.Message}");
+        }
+    }
+
+    private void PopulateWindows()
+    {
+        nint myHwnd = new WindowInteropHelper(this).Handle;
+        nint selectedHandle = (TargetWindowCombo.SelectedItem as WindowTarget)?.Handle ?? 0;
+        List<WindowTarget> windows = WindowCaptureService.EnumerateVisibleWindows(myHwnd);
+        TargetWindowCombo.ItemsSource = windows;
+
+        WindowTarget? match = windows.FirstOrDefault(w => w.Handle == selectedHandle)
+                              ?? windows.FirstOrDefault(w => w.Title.Contains("Dead by Daylight", StringComparison.OrdinalIgnoreCase))
+                              ?? windows.FirstOrDefault();
+        if (match is not null)
+            TargetWindowCombo.SelectedItem = match;
+    }
+
+    private void RefreshWindowList(object sender, RoutedEventArgs e) => PopulateWindows();
+
+    private void ToggleWindowCapture(object sender, RoutedEventArgs e)
+    {
+        if (capture.IsCapturing)
+        {
+            StopWindowCapture();
+            return;
+        }
+
+        if (TargetWindowCombo.SelectedItem is not WindowTarget target)
+        {
+            PopulateWindows();
+            target = TargetWindowCombo.SelectedItem as WindowTarget ?? default!;
+        }
+        if (target is null)
+        {
+            SetLiveStatus(LiveStateKind.CaptureError, "Нет подходящего видимого окна для захвата.");
+            return;
+        }
+
+        StartCaptureOnHandle(target.Handle, target.Title);
+    }
+
+    private void StartCaptureOnHandle(nint hwnd, string title)
+    {
+        try
+        {
+            capture.Start(hwnd);
+            lastLiveFrameTicks = Environment.TickCount64;
+            liveCaptureWasInterrupted = false;
+            CaptureToggleButton.Content = "Остановить захват";
+            ApplySnapshot(TeamSnapshot.Waiting($"Ожидание Match Details в «{title}»…"), LiveStateKind.Waiting);
+            _ = Task.Run(() => recognizer.EnsureLoaded(settings.AssetsDir));
+        }
+        catch (Exception ex)
+        {
+            SetLiveStatus(LiveStateKind.CaptureError, $"Ошибка захвата: {ex.Message}");
+        }
+    }
+
+    private void StopWindowCapture()
+    {
+        capture.Stop();
+        CaptureToggleButton.Content = "Начать захват окна";
+        if (!currentSnapshot.IsDemo && currentSnapshot.Rows.Length == 0)
+            SetLiveStatus(LiveStateKind.Waiting, "Захват остановлен.");
+        Refresh();
+    }
+
+    private void OnLiveCaptureClosed()
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            CaptureToggleButton.Content = "Начать захват окна";
+            ApplySnapshot(TeamSnapshot.Waiting("Очищено: отслеживаемое окно закрыто."), LiveStateKind.Waiting);
+        });
+    }
+
+    private void OnLiveCaptureError(string error)
+    {
+        Dispatcher.InvokeAsync(() => SetLiveStatus(LiveStateKind.CaptureError, $"Ошибка захвата: {error}"));
+    }
+
+    private void OnLiveFrameCaptured(byte[] bgra, int width, int height)
+    {
+        Volatile.Write(ref lastLiveFrameTicks, Environment.TickCount64);
+        if (Interlocked.CompareExchange(ref liveProcessing, 1, 0) != 0)
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                bool resumedAfterBreak = liveCaptureWasInterrupted;
+                liveCaptureWasInterrupted = false;
+                RecognitionOutcome outcome = recognizer.RecognizeBgra(bgra, width, height, settings.AssetsDir, "WGC");
+
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (!capture.IsCapturing)
+                        return;
+
+                    if (!outcome.Success)
+                    {
+                        SetLiveStatus(LiveStateKind.CaptureError, outcome.StatusText);
+                        return;
+                    }
+
+                    if (outcome.Snapshot is not null)
+                    {
+                        ApplySnapshot(outcome.Snapshot, outcome.Snapshot.StateKind);
+                    }
+                    else if (outcome.Screen == ScreenKind.Loading)
+                    {
+                        if (!currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
+                            ApplySnapshot(TeamSnapshot.Waiting("Очищено: обнаружен экран загрузки."), LiveStateKind.Waiting);
+                        else
+                            SetLiveStatus(LiveStateKind.Waiting, "Экран загрузки · ожидание матча…");
+                    }
+                    else if (outcome.Screen == ScreenKind.LobbyOrSummary)
+                    {
+                        if (!currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
+                            ApplySnapshot(TeamSnapshot.Waiting("Очищено: обнаружено лобби или итоговый экран."), LiveStateKind.Waiting);
+                        else
+                            SetLiveStatus(LiveStateKind.Waiting, "Лобби / итоги · ожидание матча…");
+                    }
+                    else if (resumedAfterBreak && !currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
+                    {
+                        ApplySnapshot(TeamSnapshot.Waiting("Очищено после прерывания захвата."), LiveStateKind.Waiting);
+                    }
+                });
+            }
+            finally
+            {
+                Interlocked.Exchange(ref liveProcessing, 0);
+            }
+        });
+    }
+
+    private void OnLiveTimerTick(object? sender, EventArgs e)
+    {
+        if (capture.IsCapturing)
+        {
+            nint target = capture.TargetHandle;
+            if (!WindowCaptureService.IsWindowAlive(target))
+            {
+                capture.Stop();
+                CaptureToggleButton.Content = "Начать захват окна";
+                ApplySnapshot(TeamSnapshot.Waiting("Очищено: окно закрыто."), LiveStateKind.Waiting);
+                return;
+            }
+
+            long silenceMs = Environment.TickCount64 - Volatile.Read(ref lastLiveFrameTicks);
+            if (silenceMs > 5000 && !liveCaptureWasInterrupted)
+            {
+                liveCaptureWasInterrupted = true;
+                if (!currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
+                    ApplySnapshot(currentSnapshot.AsStale("Устаревшие данные: прерывание захвата окна."), LiveStateKind.Stale);
+                else
+                    SetLiveStatus(LiveStateKind.Stale, "Прерывание захвата: нет новых кадров > 5 с.");
+            }
+        }
+
+        if (ScreenOverlayToggle.IsChecked == true || capture.IsCapturing)
+            Refresh();
+    }
+
+    private void Refresh()
+    {
+        if (overlay is null)
+            return;
+
+        ScaleValue.Text = $"{Scale.Value:0}%";
+        OpacityValue.Text = $"{HudOpacity.Value:0}%";
+        bool showFrame = Screenshot.IsChecked == true && FrameImage.Source is not null;
+        TestBackdrop.Visibility = showFrame ? Visibility.Collapsed : Visibility.Visible;
+        FrameImage.Visibility = showFrame ? Visibility.Visible : Visibility.Collapsed;
+        Scene.Background = showFrame ? Brushes.Transparent : (Brush)FindResource(Light.IsChecked == true ? "LightScene" : "DarkScene");
+        SceneCaption.Text = showFrame ? frameName : $"Тестовый фон · {(Light.IsChecked == true ? "светлый" : "тёмный")}";
+
+        if (overlayHiddenByHotKey)
+        {
+            overlay.Hide();
+            return;
+        }
+
+        bool screenMode = ScreenOverlayToggle.IsChecked == true;
+        if (!screenMode && (WindowState == WindowState.Minimized || !IsVisible))
+        {
+            overlay.Hide();
+            return;
+        }
+
+        if (screenMode)
+        {
+            PositionOverlayOnScreenOrTargetWindow();
+            return;
+        }
+
+        Rect bounds = new(0, 0, Scene.ActualWidth, Scene.ActualHeight);
+        if (showFrame && FrameImage.Source is ImageSource image)
+        {
+            double fit = Math.Min(bounds.Width / image.Width, bounds.Height / image.Height);
+            double width = image.Width * fit;
+            double height = image.Height * fit;
+            bounds = new Rect((bounds.Width - width) / 2, (bounds.Height - height) / 2, width, height);
+        }
+
+        if (bounds.Width < 2 || bounds.Height < 2)
+        {
+            overlay.Hide();
+            return;
+        }
+
+        double margin = Math.Min(20, Math.Min(bounds.Width, bounds.Height) * .07);
+        Size available = new(bounds.Width - 2 * margin, bounds.Height - 2 * margin);
+        Size panel = overlay.UpdatePanel(Cards.IsChecked == true, HudOpacity.Value / 100, Scale.Value / 100, available);
+        Point origin = new(
+            bounds.X + margin + (available.Width - panel.Width) * (position % 3) / 2,
+            bounds.Y + margin + (available.Height - panel.Height) * (position / 3) / 2);
+
+        if (!overlay.IsVisible)
+            overlay.Show();
+        overlay.MoveTo(Scene.PointToScreen(origin), topmost: false);
+    }
+
+    private void PositionOverlayOnScreenOrTargetWindow()
+    {
+        if (overlay is null)
+            return;
+
+        DpiScale dpi = VisualTreeHelper.GetDpi(this);
+        Rect physicalBounds;
+
+        if (capture.IsCapturing && WindowCaptureService.IsWindowAlive(capture.TargetHandle))
+        {
+            if (WindowCaptureService.IsWindowMinimized(capture.TargetHandle)
+                || (HideOnFocusLossCheck.IsChecked == true && !WindowCaptureService.IsWindowFocused(capture.TargetHandle)))
+            {
+                overlay.Hide();
+                return;
+            }
+
+            if (!WindowCaptureService.TryGetWindowBounds(capture.TargetHandle, out physicalBounds))
+                physicalBounds = new Rect(0, 0, SystemParameters.PrimaryScreenWidth * dpi.DpiScaleX, SystemParameters.PrimaryScreenHeight * dpi.DpiScaleY);
+        }
+        else
+        {
+            physicalBounds = new Rect(0, 0, SystemParameters.PrimaryScreenWidth * dpi.DpiScaleX, SystemParameters.PrimaryScreenHeight * dpi.DpiScaleY);
+        }
+
+        double dipWidth = physicalBounds.Width / dpi.DpiScaleX;
+        double dipHeight = physicalBounds.Height / dpi.DpiScaleY;
+        double margin = 24;
+        Size available = new(Math.Max(100, dipWidth - 2 * margin), Math.Max(100, dipHeight - 2 * margin));
+        Size panel = overlay.UpdatePanel(Cards.IsChecked == true, HudOpacity.Value / 100, Scale.Value / 100, available);
+
+        double dipX = margin + (available.Width - panel.Width) * (position % 3) / 2;
+        double dipY = margin + (available.Height - panel.Height) * (position / 3) / 2;
+        Point physical = new(physicalBounds.Left + dipX * dpi.DpiScaleX, physicalBounds.Top + dipY * dpi.DpiScaleY);
+
+        if (!overlay.IsVisible)
+            overlay.Show();
+        overlay.MoveTo(physical, topmost: true);
+    }
+
+    private void Reset(object sender, RoutedEventArgs e)
+    {
+        StopWindowCapture();
+        Cards.IsChecked = true;
+        Dark.IsChecked = true;
+        Scale.Value = DefaultScale;
+        HudOpacity.Value = DefaultOpacity;
+        positionButtons[DefaultPosition].IsChecked = true;
+        ScreenOverlayToggle.IsChecked = false;
+        HideOnFocusLossCheck.IsChecked = true;
+        RussianPerksCheck.IsChecked = true;
+        HighlightKeyPerksCheck.IsChecked = true;
+        MinimizeToTrayCheck.IsChecked = true;
+        HotKeyCombo.SelectedIndex = 0;
+        overlayHiddenByHotKey = false;
+        ApplySnapshot(TeamSnapshot.Demo, LiveStateKind.Demo);
+        SaveCurrentSettings();
+    }
+
+    private void RestoreDemo(object sender, RoutedEventArgs e)
+    {
+        ApplySnapshot(TeamSnapshot.Demo, LiveStateKind.Demo);
+    }
+
+    private void ClearMatch(object sender, RoutedEventArgs e)
+    {
+        ApplySnapshot(TeamSnapshot.Waiting("Данные прошлого матча очищены вручную."), LiveStateKind.Waiting);
+    }
+
+    private async void OpenFrame(object sender, RoutedEventArgs e)
+    {
+        OpenFileDialog picker = new()
+        {
+            Title = "Открыть кадр для предпросмотра",
+            Filter = "Изображения (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp"
+        };
+        if (picker.ShowDialog(this) != true)
+            return;
+
+        await LoadFrameAsync(picker.FileName, autoRecognize: true);
+    }
+
+    private async Task LoadFrameAsync(string filePath, bool autoRecognize)
+    {
+        try
+        {
+            using FileStream stream = File.OpenRead(filePath);
+            BitmapSource source = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            FormatConvertedBitmap pixels = new(source, PixelFormats.Bgra32, null, 0);
+            int stride = checked(pixels.PixelWidth * 4);
+            byte[] buffer = new byte[checked(stride * pixels.PixelHeight)];
+            pixels.CopyPixels(buffer, stride, 0);
+            FrameImage.Source = BitmapSource.Create(pixels.PixelWidth, pixels.PixelHeight, 96, 96,
+                PixelFormats.Bgra32, null, buffer, stride);
+            framePath = filePath;
+            frameName = Path.GetFileName(filePath);
+            Screenshot.IsEnabled = true;
+            Screenshot.IsChecked = true;
+            RecognizeButton.IsEnabled = true;
+            Refresh();
+
+            if (autoRecognize)
+                await RecognizeFileAsync(filePath, keepPreviousIfNotMatchDetails: false);
+        }
+        catch (Exception ex) when (ex is IOException or FileFormatException or UnauthorizedAccessException
+                                   or NotSupportedException or OverflowException)
+        {
+            MessageBox.Show(this, "Не удалось открыть изображение.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void RecognizeCurrentFrame(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(framePath))
+            await RecognizeFileAsync(framePath, keepPreviousIfNotMatchDetails: false);
+    }
+
+    private async Task RecognizeFileAsync(string imagePath, bool keepPreviousIfNotMatchDetails)
+    {
+        recognitionCts?.Cancel();
+        recognitionCts = new CancellationTokenSource();
+        CancellationToken ct = recognitionCts.Token;
+
+        SetLiveStatus(LiveStateKind.Processing, $"Обработка {Path.GetFileName(imagePath)}…");
+        RecognizeButton.IsEnabled = false;
+
+        try
+        {
+            RecognitionOutcome outcome = await Task.Run(() => recognizer.RecognizeFile(imagePath, settings.AssetsDir), ct);
+            if (ct.IsCancellationRequested)
+                return;
+
+            if (outcome.Snapshot is not null)
+            {
+                ApplySnapshot(outcome.Snapshot, outcome.Snapshot.StateKind);
+            }
+            else if (outcome.Screen is ScreenKind.Loading or ScreenKind.LobbyOrSummary && !currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
+            {
+                ApplySnapshot(TeamSnapshot.Waiting($"Очищено: {outcome.StatusText}."), LiveStateKind.Waiting);
+            }
+            else if (!keepPreviousIfNotMatchDetails)
+            {
+                SetLiveStatus(outcome.Success ? LiveStateKind.Waiting : LiveStateKind.CaptureError, outcome.StatusText);
+            }
+            else
+            {
+                WatchStatus.Text = $"Папка: {activeWatchFolder} · пропуск ({outcome.StatusText})";
+            }
+        }
+        finally
+        {
+            RecognizeButton.IsEnabled = !string.IsNullOrWhiteSpace(framePath);
+        }
+    }
+
+    private void ApplySnapshot(TeamSnapshot snapshot, LiveStateKind statusKind)
+    {
+        currentSnapshot = snapshot;
+        string? resolvedAssets = recognizer.FindAssetsPath(settings.AssetsDir);
+        bool useRussian = RussianPerksCheck.IsChecked == true;
+        bool highlight = HighlightKeyPerksCheck.IsChecked == true;
+        overlay?.SetTeamData(
+            snapshot,
+            slot => recognizer.ResolveLocalIconPath(slot, resolvedAssets),
+            name => recognizer.TranslatePerkName(name, useRussian),
+            highlight);
+        DemoButton.IsEnabled = !snapshot.IsDemo;
+        ClearButton.IsEnabled = !snapshot.IsDemo && snapshot.Rows.Length > 0;
+        SetLiveStatus(statusKind, snapshot.SummaryText);
+        Refresh();
+    }
+
+    private void SetLiveStatus(LiveStateKind kind, string text)
+    {
+        LiveStateLabel.Text = kind switch
+        {
+            LiveStateKind.Demo => "ДЕМО",
+            LiveStateKind.Waiting => "ОЖИДАНИЕ",
+            LiveStateKind.Processing => "ОБРАБОТКА",
+            LiveStateKind.Ready => "АКТУАЛЬНО",
+            LiveStateKind.LowConfidence => "НИЗКАЯ УВЕРЕННОСТЬ",
+            LiveStateKind.Stale => "УСТАРЕВШИЕ ДАННЫЕ",
+            LiveStateKind.CaptureError => "ОШИБКА ЗАХВАТА",
+            _ => "СТАТУС"
+        };
+        LiveStateLabel.Foreground = new SolidColorBrush(kind switch
+        {
+            LiveStateKind.Ready => Color.FromRgb(127, 217, 168),
+            LiveStateKind.LowConfidence => Color.FromRgb(242, 182, 90),
+            LiveStateKind.Stale or LiveStateKind.CaptureError => Color.FromRgb(224, 122, 95),
+            LiveStateKind.Waiting or LiveStateKind.Processing => Color.FromRgb(179, 175, 168),
+            _ => Color.FromRgb(239, 195, 136)
+        });
+        RecognitionStatus.Text = text;
+    }
+
+    private void ToggleWatchFolder(object sender, RoutedEventArgs e)
+    {
+        if (folderWatcher is not null)
+        {
+            StopWatchingFolder();
+            return;
+        }
+
+        OpenFolderDialog picker = new()
+        {
+            Title = "Выберите папку скриншотов PNG для автоматического распознавания"
+        };
+        if (!string.IsNullOrWhiteSpace(settings.WatchFolder) && Directory.Exists(settings.WatchFolder))
+            picker.InitialDirectory = settings.WatchFolder;
+
+        if (picker.ShowDialog(this) != true)
+            return;
+
+        StartWatchingFolder(picker.FolderName);
+    }
+
+    private void StartWatchingFolder(string folderPath)
+    {
+        StopWatchingFolder();
+        try
+        {
+            FileSystemWatcher watcher = new(folderPath, "*.png")
+            {
+                IncludeSubdirectories = false,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.CreationTime | NotifyFilters.LastWrite,
+                EnableRaisingEvents = true
+            };
+            watcher.Created += OnNewScreenshotDetected;
+            watcher.Renamed += (_, args) =>
+            {
+                if (string.Equals(Path.GetExtension(args.FullPath), ".png", StringComparison.OrdinalIgnoreCase))
+                    OnNewScreenshotDetected(watcher, new FileSystemEventArgs(WatcherChangeTypes.Created, folderPath, args.Name));
+            };
+
+            folderWatcher = watcher;
+            activeWatchFolder = folderPath;
+            settings.WatchFolder = folderPath;
+            SaveCurrentSettings();
+
+            WatchFolderButton.Content = "Остановить наблюдение";
+            WatchStatus.Text = $"Слежение за PNG: {folderPath}";
+            WatchStatus.Visibility = Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Не удалось включить наблюдение за папкой: {ex.Message}", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void StopWatchingFolder()
+    {
+        if (folderWatcher is not null)
+        {
+            folderWatcher.EnableRaisingEvents = false;
+            folderWatcher.Dispose();
+            folderWatcher = null;
+        }
+        activeWatchFolder = null;
+        WatchFolderButton.Content = "Следить за папкой PNG…";
+        WatchStatus.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnNewScreenshotDetected(object sender, FileSystemEventArgs e)
+    {
+        string path = e.FullPath;
+        _ = Dispatcher.InvokeAsync(async () =>
+        {
+            await Task.Delay(250);
+            if (folderWatcher is null || !File.Exists(path))
+                return;
+
+            await RecognizeFileAsync(path, keepPreviousIfNotMatchDetails: true);
+        });
+    }
+
+    private void SaveCurrentSettings()
+    {
+        if (initializing)
+            return;
+
+        settings.CardsLayout = Cards.IsChecked == true;
+        settings.Scale = Scale.Value;
+        settings.HudOpacity = HudOpacity.Value;
+        settings.Position = position;
+        settings.HideOnFocusLoss = HideOnFocusLossCheck.IsChecked == true;
+        settings.RussianPerkNames = RussianPerksCheck.IsChecked == true;
+        settings.HighlightKeyPerks = HighlightKeyPerksCheck.IsChecked == true;
+        settings.MinimizeToTray = MinimizeToTrayCheck.IsChecked == true;
+        if (HotKeyCombo.SelectedIndex >= 0 && HotKeyCombo.SelectedIndex < GlobalHotKey.Presets.Length)
+            settings.HotKey = GlobalHotKey.Presets[HotKeyCombo.SelectedIndex].Id;
+        SettingsStore.Save(settings);
+    }
+}

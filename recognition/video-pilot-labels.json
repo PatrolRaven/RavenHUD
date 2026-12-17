@@ -1,0 +1,17 @@
+[
+  {
+    "file": "m01-players.png",
+    "match": "ormond-video-20261217-123336",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": ["Resilience", "Five Moves Ahead", "Lithe", "Champion of Light"],
+      "2": ["We're Gonna Live Forever", "Botany Knowledge", "Made for This", "Do No Harm"],
+      "3": ["Blast Mine", "Decisive Strike", "Lithe", "Wiretap"],
+      "4": ["Five Moves Ahead", "Resilience", "Dead Hard", "Finesse"]
+    }
+  },
+  {"file": "m01-quests.png", "match": "ormond-video-20261217-123336", "split": "holdout", "matchDetails": true, "rows": {}},
+  {"file": "m01-killer-power.png", "match": "ormond-video-20261217-123336", "split": "holdout", "matchDetails": true, "rows": {}},
+  {"file": "m01-hud.png", "match": "ormond-video-20261217-123336", "split": "holdout", "matchDetails": false}
+]

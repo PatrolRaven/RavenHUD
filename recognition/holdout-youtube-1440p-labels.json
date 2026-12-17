@@ -1,0 +1,624 @@
+[
+  {
+    "file": "m01-players.png",
+    "match": "yt-0WV8xCQo6AY-t0421",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Dead Hard",
+        "Resilience",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Plot Twist"
+      ],
+      "2": [
+        "Shoulder the Burden",
+        "Moment of Glory",
+        "Lithe",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ]
+      ],
+      "3": [
+        "Head On",
+        "Deception",
+        "Quick & Quiet",
+        "Five Moves Ahead"
+      ],
+      "4": [
+        "Botany Knowledge",
+        "Windows of Opportunity",
+        "Lithe",
+        "Self-Care"
+      ]
+    }
+  },
+  {
+    "file": "m01-hud.png",
+    "match": "yt-0WV8xCQo6AY-t0421",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "m02-players.png",
+    "match": "yt-0WV8xCQo6AY-t0712",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Dead Hard",
+        "Resilience",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Plot Twist"
+      ],
+      "2": [
+        "Kindred",
+        "Iron Will",
+        "Resurgence",
+        "Five Moves Ahead"
+      ],
+      "3": [
+        "Finesse",
+        "Lithe",
+        "Windows of Opportunity",
+        "Alert"
+      ],
+      "4": [
+        "Quick & Quiet",
+        "Boon: Circle of Healing",
+        "Head On",
+        "Resilience"
+      ]
+    }
+  },
+  {
+    "file": "m02-hud.png",
+    "match": "yt-0WV8xCQo6AY-t0712",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "m03-players.png",
+    "match": "yt-7ambxCYxfPY-t0435",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Dead Hard",
+        "Resilience",
+        "Five Moves Ahead",
+        "Troubleshooter"
+      ],
+      "2": [
+        "Overcome",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Resilience",
+        "Five Moves Ahead"
+      ],
+      "3": [
+        "Head On",
+        "Bond",
+        "Flashbang",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ]
+      ],
+      "4": [
+        "Boon: Circle of Healing",
+        "Boon: Exponential",
+        "Boon: Shadow Step",
+        "Boon: Dark Theory"
+      ]
+    }
+  },
+  {
+    "file": "m03-hud.png",
+    "match": "yt-7ambxCYxfPY-t0435",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "m04-players.png",
+    "match": "yt-7ambxCYxfPY-t1237",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Dead Hard",
+        "Resilience",
+        "Five Moves Ahead",
+        "Troubleshooter"
+      ],
+      "2": [
+        "Overcome",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Resilience",
+        "Five Moves Ahead"
+      ],
+      "3": [
+        "Five Moves Ahead",
+        "Parental Guidance",
+        "Smash Hit",
+        "Valkyrie's Rage"
+      ],
+      "4": [
+        "Boon: Circle of Healing",
+        "Boon: Exponential",
+        "Boon: Shadow Step",
+        "Boon: Dark Theory"
+      ]
+    }
+  },
+  {
+    "file": "m04-hud.png",
+    "match": "yt-7ambxCYxfPY-t1237",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "m05-players.png",
+    "match": "yt-hPktIBjwJjA-t0132",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Spine Chill",
+        "Resilience",
+        "Road Life",
+        "Dark Sense"
+      ],
+      "2": [
+        "Fixated",
+        "Lithe",
+        "Déjà Vu",
+        "Windows of Opportunity"
+      ],
+      "3": [
+        "Hope",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Resurgence",
+        "Five Moves Ahead"
+      ],
+      "4": [
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Dead Hard",
+        "Five Moves Ahead",
+        "Plot Twist"
+      ]
+    }
+  },
+  {
+    "file": "m05-hud.png",
+    "match": "yt-hPktIBjwJjA-t0132",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "m06-players.png",
+    "match": "yt-hPktIBjwJjA-t0592",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Spine Chill",
+        "Resilience",
+        "Road Life",
+        "Dark Sense"
+      ],
+      "2": [
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Resurgence",
+        "Dead Hard",
+        "Resilience"
+      ],
+      "3": [
+        "Iron Will",
+        "Dead Hard",
+        "Windows of Opportunity",
+        "Resilience"
+      ],
+      "4": [
+        "Windows of Opportunity",
+        "Dead Hard",
+        "Resilience",
+        "Iron Will"
+      ]
+    }
+  },
+  {
+    "file": "m06-hud.png",
+    "match": "yt-hPktIBjwJjA-t0592",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "m07-players.png",
+    "match": "yt-k-2n-WnlNFs-t0643",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Dead Hard",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        [
+          "Bound by Obsession",
+          "Object of Obsession"
+        ],
+        "We See You"
+      ],
+      "2": [
+        "Built to Last",
+        "Hyperfocus",
+        "Lucky Break",
+        "Bite the Bullet"
+      ],
+      "3": [
+        "Head On",
+        "Quick & Quiet",
+        "Lucky Star",
+        "Flashbang"
+      ],
+      "4": [
+        "Plot Twist",
+        "Desperate Measures",
+        "Dead Hard",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ]
+      ]
+    }
+  },
+  {
+    "file": "m07-hud.png",
+    "match": "yt-k-2n-WnlNFs-t0643",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "m08-players.png",
+    "match": "yt-wMlbkW9Kk8M-t0283",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Dead Hard",
+        "Resilience",
+        "Five Moves Ahead",
+        "Dramaturgy"
+      ],
+      "2": [
+        "Resilience",
+        "Déjà Vu",
+        "Dead Hard",
+        "Hyperfocus"
+      ],
+      "3": [
+        "Dead Hard",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Resilience",
+        "Five Moves Ahead"
+      ],
+      "4": [
+        "Smash Hit",
+        "Fixated",
+        "Five Moves Ahead",
+        "Dark Sense"
+      ]
+    }
+  },
+  {
+    "file": "m08-hud.png",
+    "match": "yt-wMlbkW9Kk8M-t0283",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "m09-players.png",
+    "match": "yt-wMlbkW9Kk8M-t0949",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Dead Hard",
+        "Resilience",
+        "Five Moves Ahead",
+        "Dramaturgy"
+      ],
+      "2": [
+        "Last Stand",
+        "Lithe",
+        "Flashbang",
+        "Scene Partner"
+      ],
+      "3": [
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Resilience",
+        "Dead Hard",
+        "Five Moves Ahead"
+      ],
+      "4": [
+        "Background Player",
+        "Bond",
+        "Saboteur",
+        "Breakout"
+      ]
+    }
+  },
+  {
+    "file": "m09-hud.png",
+    "match": "yt-wMlbkW9Kk8M-t0949",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "m10-players.png",
+    "match": "yt-7ZOx72s1pII-t0162",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Poised",
+        "Dark Sense",
+        "Iron Will",
+        "Resilience"
+      ],
+      "2": [
+        "Dead Hard",
+        "Blast Mine",
+        "Residual Manifest",
+        "Déjà Vu"
+      ],
+      "3": [
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Resilience",
+        "Lithe",
+        "Déjà Vu"
+      ],
+      "4": [
+        "Iron Will",
+        "Resilience",
+        "Five Moves Ahead",
+        "Déjà Vu"
+      ]
+    }
+  },
+  {
+    "file": "m10-hud.png",
+    "match": "yt-7ZOx72s1pII-t0162",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "m11-players.png",
+    "match": "yt-7ZOx72s1pII-t0458",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Poised",
+        "Dark Sense",
+        "Iron Will",
+        "Resilience"
+      ],
+      "2": [
+        "Dead Hard",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Resilience",
+        "Moment of Glory"
+      ],
+      "3": [
+        "Iron Will",
+        "Any Means Necessary",
+        "Déjà Vu",
+        "Resilience"
+      ],
+      "4": [
+        "Dead Hard",
+        "Resilience",
+        "We're Gonna Live Forever",
+        "Made for This"
+      ]
+    }
+  },
+  {
+    "file": "m11-hud.png",
+    "match": "yt-7ZOx72s1pII-t0458",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "m12-players.png",
+    "match": "yt-EV3eLGzGdA0-t0760",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Fixated",
+        "Plot Twist",
+        "Resilience",
+        "Champion of Light"
+      ],
+      "2": [
+        "Prove Thyself",
+        "Potential Energy",
+        "Déjà Vu",
+        "Friendly Competition"
+      ],
+      "3": [
+        "Overcome",
+        "Resilience",
+        "Potential Energy",
+        "Déjà Vu"
+      ],
+      "4": [
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Resilience",
+        "Lithe",
+        "Déjà Vu"
+      ]
+    }
+  },
+  {
+    "file": "m12-hud.png",
+    "match": "yt-EV3eLGzGdA0-t0760",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "m13-players.png",
+    "match": "yt-LsCwzzMhZB0-t0212",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        [
+          "Down to the Last",
+          "Sole Survivor"
+        ],
+        "Extrasensory Perception",
+        "Deliverance",
+        "Adrenaline"
+      ],
+      "2": [
+        "Deliverance",
+        "Finesse",
+        "Flashbang",
+        "Background Player"
+      ],
+      "3": [
+        "Come and Get Me!",
+        "Babysitter",
+        "Borrowed Time",
+        "No One Left Behind"
+      ],
+      "4": [
+        "Boon: Steadfast",
+        "Boon: Circle of Healing",
+        "Boon: Dark Theory",
+        "Do No Harm"
+      ]
+    }
+  },
+  {
+    "file": "m13-hud.png",
+    "match": "yt-LsCwzzMhZB0-t0212",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "m14-players.png",
+    "match": "yt-x4P9j_UnK44-t0806",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Adrenaline",
+        "Balanced Landing",
+        "Resilience",
+        "Five Moves Ahead"
+      ],
+      "2": [
+        "Self-Care",
+        "Lucky Break",
+        "Botany Knowledge",
+        "Overcome"
+      ],
+      "3": [
+        "Déjà Vu",
+        "No One Left Behind",
+        "Unbreakable",
+        "Five Moves Ahead"
+      ],
+      "4": [
+        "One-Two-Three-Four!",
+        "Déjà Vu",
+        "Hyperfocus",
+        "Lithe"
+      ]
+    }
+  },
+  {
+    "file": "m14-hud.png",
+    "match": "yt-x4P9j_UnK44-t0806",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "s01-lobby.png",
+    "match": "yt-TW3nQfE-mzw-lobby",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "s02-menu.png",
+    "match": "yt-GSBW5GhXh9s-menu",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "s03-loadout.png",
+    "match": "yt-B2X5i5PESfE-loadout",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "s01-score.png",
+    "match": "yt-F-zf4iPI9Rg-score",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "s02-score.png",
+    "match": "yt-x4P9j_UnK44-score",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "s01-loading.png",
+    "match": "yt-lpU5q5Egalo-loading",
+    "split": "holdout",
+    "matchDetails": false
+  }
+]

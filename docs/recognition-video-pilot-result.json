@@ -1,0 +1,291 @@
+{
+  "profile": "dbd-steam-en-1440p-2026-12-17",
+  "frames": [
+    {
+      "file": "m01-hud.png",
+      "size": [
+        2542,
+        1440
+      ],
+      "matchDetails": false,
+      "rows": [],
+      "headerScores": [
+        0.147,
+        0.134,
+        0.131
+      ]
+    },
+    {
+      "file": "m01-killer-power.png",
+      "size": [
+        2542,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [],
+      "headerScores": [
+        0.988,
+        0.998,
+        0.988
+      ]
+    },
+    {
+      "file": "m01-players.png",
+      "size": [
+        2542,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [
+        {
+          "row": 1,
+          "markerScore": 0.999,
+          "slots": [
+            {
+              "center": [
+                984,
+                340
+              ],
+              "state": "perk",
+              "score": 0.987,
+              "margin": 0.121,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1056,
+                340
+              ],
+              "state": "perk",
+              "score": 0.99,
+              "margin": 0.182,
+              "template": "felix-1",
+              "name": "Five Moves Ahead"
+            },
+            {
+              "center": [
+                1128,
+                340
+              ],
+              "state": "perk",
+              "score": 0.952,
+              "margin": 0.263,
+              "template": "felix-3",
+              "name": "Lithe"
+            },
+            {
+              "center": [
+                1201,
+                340
+              ],
+              "state": "perk",
+              "score": 0.947,
+              "margin": 0.18,
+              "template": "champion-of-light",
+              "name": "Champion of Light"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "markerScore": 1.0,
+          "slots": [
+            {
+              "center": [
+                984,
+                492
+              ],
+              "state": "perk",
+              "score": 0.956,
+              "margin": 0.254,
+              "template": "we-re-gonna-live-forever",
+              "name": "We're Gonna Live Forever"
+            },
+            {
+              "center": [
+                1056,
+                492
+              ],
+              "state": "perk",
+              "score": 0.953,
+              "margin": 0.218,
+              "template": "botany-knowledge",
+              "name": "Botany Knowledge"
+            },
+            {
+              "center": [
+                1128,
+                492
+              ],
+              "state": "perk",
+              "score": 0.967,
+              "margin": 0.241,
+              "template": "felix-4",
+              "name": "Made for This"
+            },
+            {
+              "center": [
+                1201,
+                492
+              ],
+              "state": "perk",
+              "score": 0.919,
+              "margin": 0.204,
+              "template": "inventory-do-no-harm",
+              "name": "Do No Harm"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "markerScore": 1.0,
+          "slots": [
+            {
+              "center": [
+                984,
+                644
+              ],
+              "state": "perk",
+              "score": 0.916,
+              "margin": 0.237,
+              "template": "blast-mine",
+              "name": "Blast Mine"
+            },
+            {
+              "center": [
+                1056,
+                644
+              ],
+              "state": "unknown",
+              "score": 0.971,
+              "margin": 0.211,
+              "template": "will-to-live",
+              "candidateNames": [
+                "Will to Live",
+                "Decisive Strike"
+              ]
+            },
+            {
+              "center": [
+                1128,
+                644
+              ],
+              "state": "perk",
+              "score": 0.952,
+              "margin": 0.263,
+              "template": "felix-3",
+              "name": "Lithe"
+            },
+            {
+              "center": [
+                1201,
+                644
+              ],
+              "state": "perk",
+              "score": 0.921,
+              "margin": 0.229,
+              "template": "wiretap",
+              "name": "Wiretap"
+            }
+          ]
+        },
+        {
+          "row": 4,
+          "markerScore": 1.0,
+          "slots": [
+            {
+              "center": [
+                984,
+                796
+              ],
+              "state": "perk",
+              "score": 0.969,
+              "margin": 0.156,
+              "template": "five-moves-ahead",
+              "name": "Five Moves Ahead"
+            },
+            {
+              "center": [
+                1056,
+                796
+              ],
+              "state": "perk",
+              "score": 0.989,
+              "margin": 0.129,
+              "template": "felix-2",
+              "name": "Resilience"
+            },
+            {
+              "center": [
+                1128,
+                796
+              ],
+              "state": "perk",
+              "score": 0.952,
+              "margin": 0.22,
+              "template": "dead-hard",
+              "name": "Dead Hard"
+            },
+            {
+              "center": [
+                1201,
+                796
+              ],
+              "state": "perk",
+              "score": 0.977,
+              "margin": 0.211,
+              "template": "inventory-finesse",
+              "name": "Finesse"
+            }
+          ]
+        }
+      ],
+      "headerScores": [
+        1.0,
+        0.998,
+        0.998
+      ]
+    },
+    {
+      "file": "m01-quests.png",
+      "size": [
+        2542,
+        1440
+      ],
+      "matchDetails": true,
+      "rows": [],
+      "headerScores": [
+        0.988,
+        0.86,
+        0.997
+      ]
+    }
+  ],
+  "metrics": {
+    "holdout": {
+      "positiveFrames": 3,
+      "negativeFrames": 1,
+      "unsupportedNegatives": 0,
+      "falsePositives": 0,
+      "falseNegatives": 0,
+      "visibleSlots": 16,
+      "labeledVisibleSlots": 16,
+      "knownPerks": 16,
+      "namedKnownPerks": 15,
+      "namedOnLabeledSlots": 15,
+      "correctNames": 15,
+      "namedOnUnlabeledSlots": 0,
+      "emptySlots": 0,
+      "correctEmpty": 0,
+      "expectedRows": 4,
+      "missedRows": 0,
+      "extraRows": 0,
+      "aliasOnlyLabels": 0,
+      "correctAliasFamilies": 0,
+      "namedAccuracy": 1.0,
+      "knownPerkCoverage": 0.9375,
+      "correctKnownPerkCoverage": 0.9375
+    }
+  }
+}

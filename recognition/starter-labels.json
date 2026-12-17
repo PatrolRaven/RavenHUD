@@ -1,0 +1,18 @@
+[
+  {
+    "file": "match-details.png",
+    "match": "starter-match",
+    "split": "calibration",
+    "matchDetails": true,
+    "rows": {
+      "1": ["Five Moves Ahead", "Resilience", "Lithe", "Made for This"],
+      "2": ["We're Gonna Live Forever", "Do No Harm", "Autodidact", "Made for This"],
+      "3": ["Blast Mine", ["Will to Live", "Decisive Strike"], "Lithe", "Wiretap"],
+      "4": ["Five Moves Ahead", "Resilience", "Dead Hard", "Finesse"]
+    }
+  },
+  {"file": "lobby.png", "match": "starter-match", "split": "calibration", "matchDetails": false},
+  {"file": "loadout.png", "match": "starter-match", "split": "calibration", "matchDetails": false},
+  {"file": "graphics.png", "match": "starter-match", "split": "calibration", "matchDetails": false},
+  {"file": "inventory.png", "match": "starter-match", "split": "calibration", "matchDetails": false}
+]

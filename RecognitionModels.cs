@@ -1,0 +1,130 @@
+namespace RavenHud;
+
+internal enum PerkSlotState
+{
+    Demo,
+    Perk,
+    Candidate,
+    Empty,
+    Unknown
+}
+
+internal enum ScreenKind
+{
+    Unknown,
+    MatchDetails,
+    Gameplay,
+    Loading,
+    LobbyOrSummary
+}
+
+internal enum LiveStateKind
+{
+    Demo,
+    Waiting,
+    Processing,
+    Ready,
+    LowConfidence,
+    Stale,
+    CaptureError
+}
+
+internal sealed record PerkSlot(
+    PerkSlotState State,
+    string? Name,
+    string[] CandidateNames,
+    string? TemplateId,
+    double Score)
+{
+    public string FormatTitle(Func<string, string>? translate) => State switch
+    {
+        PerkSlotState.Perk when !string.IsNullOrWhiteSpace(Name) => translate?.Invoke(Name) ?? Name,
+        PerkSlotState.Candidate when CandidateNames.Length > 0 => string.Join(" / ", CandidateNames.Select(n => translate?.Invoke(n) ?? n)),
+        PerkSlotState.Empty => "Пусто",
+        PerkSlotState.Unknown => "?",
+        _ => ""
+    };
+
+    public string FormatShortLabel(Func<string, string>? translate) => State switch
+    {
+        PerkSlotState.Perk when !string.IsNullOrWhiteSpace(Name) => Abbreviate(translate?.Invoke(Name) ?? Name),
+        PerkSlotState.Candidate when CandidateNames.Length > 0 => Abbreviate(translate?.Invoke(CandidateNames[0]) ?? CandidateNames[0]) + "?",
+        PerkSlotState.Empty => "—",
+        PerkSlotState.Unknown => "?",
+        _ => ""
+    };
+
+    private static string Abbreviate(string name)
+    {
+        string clean = name
+            .Replace("Командная работа: ", "", StringComparison.OrdinalIgnoreCase)
+            .Replace("Teamwork: ", "", StringComparison.OrdinalIgnoreCase)
+            .Replace("Boon: ", "", StringComparison.OrdinalIgnoreCase)
+            .Replace("Дар: ", "", StringComparison.OrdinalIgnoreCase)
+            .Replace("Чары: ", "", StringComparison.OrdinalIgnoreCase)
+            .Trim();
+        if (clean.Length <= 22)
+            return clean;
+        return clean[..21].TrimEnd() + "…";
+    }
+}
+
+internal sealed record PlayerRow(int RowNumber, bool Inferred, PerkSlot[] Slots);
+
+internal sealed record TeamSnapshot(
+    bool IsDemo,
+    LiveStateKind StateKind,
+    string BadgeText,
+    string SummaryText,
+    PlayerRow[] Rows,
+    DateTime? UpdatedAt = null)
+{
+    public static TeamSnapshot Demo { get; } = new(
+        IsDemo: true,
+        StateKind: LiveStateKind.Demo,
+        BadgeText: "ДЕМО",
+        SummaryText: "Четыре игрока и тестовые значки перков.",
+        Rows: Enumerable.Range(1, 4).Select(row => new PlayerRow(
+            row,
+            Inferred: false,
+            Slots: Enumerable.Range(0, 4).Select(_ => new PerkSlot(PerkSlotState.Demo, null, [], null, 0)).ToArray()
+        )).ToArray());
+
+    public static TeamSnapshot Waiting(string reason) => new(
+        IsDemo: false,
+        StateKind: LiveStateKind.Waiting,
+        BadgeText: "ОЖИДАНИЕ",
+        SummaryText: reason,
+        Rows: []);
+
+    public TeamSnapshot AsStale(string reason) => this with
+    {
+        StateKind = LiveStateKind.Stale,
+        BadgeText = UpdatedAt.HasValue ? $"УСТАРЕЛО · {UpdatedAt.Value:HH:mm:ss}" : "УСТАРЕЛО",
+        SummaryText = reason
+    };
+}
+
+internal sealed record RecognitionOutcome(
+    bool Success,
+    bool MatchDetails,
+    ScreenKind Screen,
+    string StatusText,
+    TeamSnapshot? Snapshot,
+    long ElapsedMs = 0,
+    string? ErrorText = null);
+
+internal sealed class UserSettings
+{
+    public bool CardsLayout { get; set; } = true;
+    public double Scale { get; set; } = 100;
+    public double HudOpacity { get; set; } = 88;
+    public int Position { get; set; } = 7;
+    public bool HideOnFocusLoss { get; set; } = true;
+    public bool RussianPerkNames { get; set; } = true;
+    public bool HighlightKeyPerks { get; set; } = true;
+    public bool MinimizeToTray { get; set; } = true;
+    public string HotKey { get; set; } = "Ctrl+Shift+H";
+    public string? AssetsDir { get; set; }
+    public string? WatchFolder { get; set; }
+}

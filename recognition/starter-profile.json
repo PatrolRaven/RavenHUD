@@ -1,0 +1,19 @@
+{
+  "id": "dbd-steam-en-1440p-2026-12-17",
+  "catalog": "survivor-catalog.json",
+  "referenceSize": [2517, 1426],
+  "layoutSource": {"file": "match-details.png", "match": "starter-match"},
+  "header": [[215, 91, 120, 25], [373, 91, 107, 25], [517, 91, 191, 25]],
+  "survivorMarker": [955, 399, 36, 45],
+  "rowOrigins": [[955, 247], [955, 399], [955, 551], [955, 703]],
+  "slotOffsets": [[18, 93], [90, 93], [162, 93], [235, 93]],
+  "slotRadius": 32,
+  "templates": [
+    {"file": "loadout.png", "match": "starter-match", "center": [471, 548], "radius": 72, "state": "perk", "id": "felix-1", "name": "Five Moves Ahead"},
+    {"file": "loadout.png", "match": "starter-match", "center": [697, 548], "radius": 72, "state": "perk", "id": "felix-2", "name": "Resilience"},
+    {"file": "loadout.png", "match": "starter-match", "center": [922, 548], "radius": 72, "state": "perk", "id": "felix-3", "name": "Lithe"},
+    {"file": "loadout.png", "match": "starter-match", "center": [1146, 548], "radius": 72, "state": "perk", "id": "felix-4", "name": "Made for This"},
+    {"file": "inventory.png", "match": "starter-match", "center": [202, 834], "radius": 72, "state": "perk", "id": "inventory-do-no-harm", "name": "Do No Harm"},
+    {"file": "inventory.png", "match": "starter-match", "center": [950, 959], "radius": 72, "state": "perk", "id": "inventory-finesse", "name": "Finesse"}
+  ]
+}

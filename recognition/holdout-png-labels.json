@@ -1,0 +1,40 @@
+[
+  {
+    "file": "m01-players.png",
+    "match": "ormond-custom-20261217-161352",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": ["Lithe", "Champion of Light", "Blast Mine", "Resilience"],
+      "2": ["Iron Will", "Dead Hard", ["Will to Live", "Decisive Strike"], "Background Player"],
+      "3": ["Resilience", "Dead Hard", "Five Moves Ahead", "Finesse"],
+      "4": ["Five Moves Ahead", "Wide Open Throttle", "Do No Harm", "Dead Hard"]
+    }
+  },
+  {
+    "file": "m01-hud.png",
+    "match": "ormond-custom-20261217-161352",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "m01-killer-power.png",
+    "match": "ormond-custom-20261217-161352",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {}
+  },
+  {
+    "file": "m01-quests.png",
+    "match": "ormond-custom-20261217-161352",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {}
+  },
+  {
+    "file": "s01-lobby.png",
+    "match": "session-20261217-153116",
+    "split": "holdout",
+    "matchDetails": false
+  }
+]

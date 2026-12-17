@@ -1,0 +1,306 @@
+<Window x:Class="RavenHud.PreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RavenHUD" Width="1160" Height="740" MinWidth="840" MinHeight="680"
+        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI"
+        Background="#151617" Foreground="{StaticResource Ink}" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style x:Key="RailButton" TargetType="RepeatButton">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Grid Background="Transparent">
+                            <Border Background="{TemplateBinding Background}" Height="3" CornerRadius="1.5"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="Slider">
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="IsMoveToPointEnabled" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Track x:Name="PART_Track">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="Slider.DecreaseLarge" Style="{StaticResource RailButton}"
+                                              Background="#B58D5D" Focusable="False"/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="Slider.IncreaseLarge" Style="{StaticResource RailButton}"
+                                              Background="#515052" Focusable="False"/>
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Width="16">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Grid Background="Transparent">
+                                                <Ellipse Height="14" Width="14" Fill="{StaticResource Accent}"/>
+                                            </Grid>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="DarkCombo" TargetType="ComboBox">
+            <Setter Property="Background" Value="#222324"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Background" Value="#1E1F21"/>
+                        <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+                        <Setter Property="Padding" Value="8,5"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsHighlighted" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#382E24"/>
+                                            <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="ToggleButton" Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Chrome" Background="#222324" BorderBrush="{StaticResource Line}"
+                                                BorderThickness="1" CornerRadius="5">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="24"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Path Grid.Column="1" Data="M 0,0 L 4,4 L 8,0 Z" Fill="{StaticResource Muted}"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Chrome" Property="Background" Value="#2D2E30"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter IsHitTestVisible="False" Margin="9,5,26,5" VerticalAlignment="Center"
+                                              HorizontalAlignment="Left" Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+                            <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                                <Border Background="#1E1F21" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                        CornerRadius="5" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="220">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <LinearGradientBrush x:Key="DarkScene" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Offset="0" Color="#151F24"/>
+            <GradientStop Offset="0.42" Color="#34484A"/>
+            <GradientStop Offset="0.71" Color="#222B30"/>
+            <GradientStop Offset="1" Color="#100F15"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="LightScene" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Offset="0" Color="#EAE1D0"/>
+            <GradientStop Offset="0.42" Color="#D8C8AF"/>
+            <GradientStop Offset="0.72" Color="#A6AA9D"/>
+            <GradientStop Offset="1" Color="#868D8D"/>
+        </LinearGradientBrush>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="73"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Background="#1A1B1C">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="23,0">
+                <Border Width="36" Height="36" CornerRadius="6" Background="#382E24" BorderBrush="#6E563B" BorderThickness="1">
+                    <Path Data="M 2,4 L 13,7 L 21,2 L 18,13 L 10,20 L 12,13 L 6,12 Z"
+                          Height="20" Width="20" Stretch="Uniform" Fill="{StaticResource Accent}"/>
+                </Border>
+                <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="RavenHUD" FontSize="24" FontWeight="SemiBold" LineHeight="27"/>
+                    <TextBlock Text="Оверлей перков команды" Foreground="{StaticResource Muted}" FontSize="12"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="288"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Background="#1A1B1C" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="22,18,22,18">
+                        <TextBlock Text="Компоновка" Style="{StaticResource SectionLabel}"/>
+                        <UniformGrid Columns="2" Margin="0,0,0,16">
+                            <RadioButton x:Name="Cards" Content="Карточки" GroupName="Layout" IsChecked="True"
+                                         Style="{StaticResource Option}" Checked="PreviewChanged" Margin="0,0,3,0"/>
+                            <RadioButton x:Name="Column" Content="Колонка" GroupName="Layout" Style="{StaticResource Option}"
+                                         Checked="PreviewChanged" Margin="3,0,0,0"/>
+                        </UniformGrid>
+                        <DockPanel>
+                            <TextBlock x:Name="ScaleValue" DockPanel.Dock="Right" Foreground="{StaticResource Accent}"/>
+                            <TextBlock Text="Масштаб" Style="{StaticResource SectionLabel}" Margin="0"/>
+                        </DockPanel>
+                        <Slider x:Name="Scale" Minimum="60" Maximum="125" Value="100" TickFrequency="1"
+                                SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" Margin="0,1,0,12"
+                                AutomationProperties.Name="Масштаб" ValueChanged="PreviewChanged"/>
+                        <DockPanel>
+                            <TextBlock x:Name="OpacityValue" DockPanel.Dock="Right" Foreground="{StaticResource Accent}"/>
+                            <TextBlock Text="Непрозрачность фона HUD" Style="{StaticResource SectionLabel}" Margin="0"/>
+                        </DockPanel>
+                        <Slider x:Name="HudOpacity" Minimum="30" Maximum="100" Value="88" TickFrequency="1"
+                                SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" Margin="0,1,0,14"
+                                AutomationProperties.Name="Непрозрачность фона HUD" ValueChanged="PreviewChanged"/>
+                        <TextBlock Text="Положение" Style="{StaticResource SectionLabel}"/>
+                        <UniformGrid x:Name="Positions" Rows="3" Columns="3" Width="153"
+                                     HorizontalAlignment="Left" Margin="-2,0,0,14"/>
+                        <WrapPanel Margin="0,0,0,4">
+                            <Button Content="Сбросить" Style="{StaticResource Action}" Click="Reset" Margin="0,0,6,6"/>
+                            <Button x:Name="DemoButton" Content="Демо" Style="{StaticResource Action}" Click="RestoreDemo"
+                                    IsEnabled="False" Margin="0,0,6,6" ToolTip="Вернуть тестовые значки"/>
+                            <Button x:Name="ClearButton" Content="Очистить" Style="{StaticResource Action}" Click="ClearMatch"
+                                    IsEnabled="False" Margin="0,0,0,6" ToolTip="Очистить перки прошлого матча"/>
+                        </WrapPanel>
+
+                        <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,12,0,0">
+                            <StackPanel>
+                                <TextBlock Text="Живой захват окна (WGC)" Style="{StaticResource SectionLabel}"/>
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Content="↻" Style="{StaticResource Action}"
+                                            Padding="9,5" Margin="6,0,0,0" Click="RefreshWindowList"
+                                            ToolTip="Обновить список открытых окон"/>
+                                    <ComboBox x:Name="TargetWindowCombo" Style="{StaticResource DarkCombo}"/>
+                                </DockPanel>
+                                <Button x:Name="CaptureToggleButton" Content="Начать захват окна"
+                                        Style="{StaticResource Action}" HorizontalAlignment="Stretch"
+                                        Click="ToggleWindowCapture" Margin="0,0,0,8"/>
+                                <ToggleButton x:Name="ScreenOverlayToggle" Content="Оверлей поверх экрана"
+                                              Style="{StaticResource ToggleAction}" Margin="0,0,0,8"
+                                              Checked="ScreenOverlayChanged" Unchecked="ScreenOverlayChanged"
+                                              ToolTip="Закрепить прозрачную панель поверх окна или рабочего стола (клики проходят сквозь)"/>
+                                <CheckBox x:Name="HideOnFocusLossCheck" Content="Скрывать при потере фокуса"
+                                          IsChecked="True" Foreground="{StaticResource Muted}" FontSize="12"
+                                          Margin="0,0,0,5" Checked="SettingsToggleChanged" Unchecked="SettingsToggleChanged"/>
+                                <CheckBox x:Name="RussianPerksCheck" Content="Названия перков на русском"
+                                          IsChecked="True" Foreground="{StaticResource Muted}" FontSize="12"
+                                          Margin="0,0,0,5" Checked="PerkLanguageChanged" Unchecked="PerkLanguageChanged"/>
+                                <CheckBox x:Name="HighlightKeyPerksCheck" Content="Подсветка ключевых перков"
+                                          IsChecked="True" Foreground="{StaticResource Muted}" FontSize="12"
+                                          Margin="0,0,0,5" Checked="PerkLanguageChanged" Unchecked="PerkLanguageChanged"
+                                          ToolTip="Красная — антитуннель, жёлтая — усталость, зелёная — лечение/инфа"/>
+                                <CheckBox x:Name="MinimizeToTrayCheck" Content="Сворачивать в системный трей"
+                                          IsChecked="True" Foreground="{StaticResource Muted}" FontSize="12"
+                                          Margin="0,0,0,10" Checked="SettingsToggleChanged" Unchecked="SettingsToggleChanged"/>
+
+                                <TextBlock Text="Горячая клавиша показа/скрытия" Style="{StaticResource SectionLabel}" Margin="0,0,0,5"/>
+                                <ComboBox x:Name="HotKeyCombo" Style="{StaticResource DarkCombo}" Margin="0,0,0,5"
+                                          SelectionChanged="HotKeyChanged"/>
+                                <TextBlock x:Name="HotKeyStatus" Text="" FontSize="11" Foreground="{StaticResource Muted}"
+                                           TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                                <TextBlock Text="Эталоны и папка PNG" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
+                                <Button x:Name="DownloadCatalogButton" Content="Скачать каталог (179 значков)"
+                                        Style="{StaticResource Action}" HorizontalAlignment="Stretch"
+                                        Click="DownloadCatalog" Margin="0,0,0,6"/>
+                                <Button x:Name="PickLayoutButton" Content="Указать эталон Match Details…"
+                                        Style="{StaticResource Action}" HorizontalAlignment="Stretch"
+                                        Click="PickLayoutReference" Margin="0,0,0,6"
+                                        ToolTip="Один ваш скриншот вкладки Match Details → Players (1080p / 1440p / 4K)"/>
+                                <Button x:Name="WatchFolderButton" Content="Следить за папкой PNG…"
+                                        Style="{StaticResource Action}" HorizontalAlignment="Stretch"
+                                        Click="ToggleWatchFolder" Margin="0,0,0,10"/>
+
+                                <Border Background="#151617" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                        CornerRadius="5" Padding="9,7">
+                                    <StackPanel>
+                                        <TextBlock x:Name="LiveStateLabel" Text="ДЕМО" FontSize="10" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource Accent}" Margin="0,0,0,3"/>
+                                        <TextBlock x:Name="RecognitionStatus" Text="Четыре игрока и тестовые значки перков."
+                                                   TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}"/>
+                                        <TextBlock x:Name="WatchStatus" Text="" TextWrapping="Wrap" FontSize="11"
+                                                   Foreground="#8F8B84" Margin="0,4,0,0" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+            <Grid Grid.Column="1" Margin="23,18,23,20">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="34"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DockPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                        <Button x:Name="RecognizeButton" Content="Распознать" Style="{StaticResource Action}"
+                                Click="RecognizeCurrentFrame" IsEnabled="False" Margin="0,0,6,0"
+                                ToolTip="Распознать перки команды на открытом PNG"/>
+                        <Button Content="Открыть кадр…" Style="{StaticResource Action}" Click="OpenFrame"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="Dark" Content="Тёмный" MinWidth="76" GroupName="Scene" IsChecked="True"
+                                     Style="{StaticResource Option}" Checked="PreviewChanged"/>
+                        <RadioButton x:Name="Light" Content="Светлый" MinWidth="76" GroupName="Scene" Margin="5,0,0,0"
+                                     Style="{StaticResource Option}" Checked="PreviewChanged"/>
+                        <RadioButton x:Name="Screenshot" Content="Кадр" MinWidth="64" GroupName="Scene"
+                                     Margin="5,0,0,0" IsEnabled="False" Style="{StaticResource Option}" Checked="PreviewChanged"/>
+                    </StackPanel>
+                </DockPanel>
+                <Border Grid.Row="1" Margin="0,12,0,0" Background="#111213"
+                        BorderBrush="{StaticResource Line}" BorderThickness="1">
+                    <Grid x:Name="Scene" ClipToBounds="True" Background="{StaticResource DarkScene}" SizeChanged="PreviewChanged">
+                        <Grid x:Name="TestBackdrop" IsHitTestVisible="False">
+                            <Grid.Background>
+                                <RadialGradientBrush Center=".53,.40" GradientOrigin=".58,.39" RadiusX=".68" RadiusY=".85">
+                                    <GradientStop Color="#28FFF2DD"/>
+                                    <GradientStop Color="#0018191C" Offset=".58"/>
+                                    <GradientStop Color="#4A10171C" Offset="1"/>
+                                </RadialGradientBrush>
+                            </Grid.Background>
+                            <Path Stretch="Fill" Fill="#17313C41"
+                                  Data="M 0,72 L 12,48 24,57 36,72 49,61 64,30 80,43 90,55 100,51 100,100 0,100 Z"/>
+                            <Path Stretch="Fill" Fill="#123C4B50"
+                                  Data="M 0,100 L 0,88 21,75 38,84 58,73 67,77 83,61 100,68 100,100 Z"/>
+                            <Border Margin="12" BorderBrush="#26FFFFFF" BorderThickness="1"/>
+                        </Grid>
+                        <Image x:Name="FrameImage" Stretch="Uniform" Visibility="Collapsed"/>
+                    </Grid>
+                </Border>
+                <TextBlock x:Name="SceneCaption" Grid.Row="2" Margin="0,9,0,0" Foreground="{StaticResource Muted}"
+                           FontSize="12" TextTrimming="CharacterEllipsis"/>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

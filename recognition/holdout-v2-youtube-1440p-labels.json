@@ -1,0 +1,676 @@
+[
+  {
+    "file": "b01-players.png",
+    "match": "blind-HzbGOWpXKPY-t0544",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Déjà Vu",
+        "Stake Out",
+        "Flow State",
+        "Resilience"
+      ],
+      "2": [
+        "Déjà Vu",
+        "We'll Make It",
+        "Lithe",
+        "Boon: Circle of Healing"
+      ],
+      "3": [
+        "Smash Hit",
+        "Prove Thyself",
+        "Déjà Vu",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ]
+      ],
+      "4": [
+        "We're Gonna Live Forever",
+        "Botany Knowledge",
+        "Fixated",
+        "Champion of Light"
+      ]
+    }
+  },
+  {
+    "file": "b01-hud.png",
+    "match": "blind-HzbGOWpXKPY-t0544",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b02-players.png",
+    "match": "blind-HzbGOWpXKPY-t0962",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Déjà Vu",
+        "Stake Out",
+        "Flow State",
+        "Self-Care"
+      ],
+      "2": [
+        "Tenacity",
+        "Lithe",
+        "Unbreakable",
+        "Prove Thyself"
+      ],
+      "3": [
+        "Boon: Circle of Healing",
+        "Boon: Exponential",
+        "Boon: Shadow Step",
+        "Boon: Steadfast"
+      ],
+      "4": [
+        "Spine Chill",
+        "Lithe",
+        "Vigil",
+        "Resilience"
+      ]
+    }
+  },
+  {
+    "file": "b02-hud.png",
+    "match": "blind-HzbGOWpXKPY-t0962",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b03-players.png",
+    "match": "blind-HzbGOWpXKPY-t1339",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Boon: Circle of Healing",
+        "Stake Out",
+        "Flow State",
+        "Self-Care"
+      ],
+      "2": [
+        "Any Means Necessary",
+        "Champion of Light",
+        "Background Player",
+        "Overcome"
+      ],
+      "3": [
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Five Moves Ahead",
+        "Resilience",
+        "Plot Twist"
+      ],
+      "4": [
+        "Overcome",
+        "Flow State",
+        "Autodidact",
+        "Resurgence"
+      ]
+    }
+  },
+  {
+    "file": "b03-hud.png",
+    "match": "blind-HzbGOWpXKPY-t1339",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b04-players.png",
+    "match": "blind-HzbGOWpXKPY-t2855",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Boon: Circle of Healing",
+        "Stake Out",
+        "Flow State",
+        "Self-Care"
+      ],
+      "2": [
+        "Sprint Burst",
+        "Spine Chill",
+        "Five Moves Ahead",
+        "Resilience"
+      ],
+      "3": [
+        "Lithe",
+        "Windows of Opportunity",
+        "Flow State",
+        "Five Moves Ahead"
+      ],
+      "4": [
+        "We're Gonna Live Forever",
+        "Lithe",
+        "Kindred",
+        "Change of Plan"
+      ]
+    }
+  },
+  {
+    "file": "b04-hud.png",
+    "match": "blind-HzbGOWpXKPY-t2855",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b05-players.png",
+    "match": "blind-HzbGOWpXKPY-t3167",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Boon: Circle of Healing",
+        "Stake Out",
+        "Flow State",
+        "Self-Care"
+      ],
+      "2": [
+        "Resilience",
+        "Dead Hard",
+        "Made for This",
+        "Fixated"
+      ],
+      "3": [
+        "Prove Thyself",
+        "Teamwork: Soft-Spoken",
+        "Teamwork: Full Circuit",
+        "Quick Gambit"
+      ],
+      "4": [
+        "We'll Make It",
+        "Autodidact",
+        "Do No Harm",
+        "Botany Knowledge"
+      ]
+    }
+  },
+  {
+    "file": "b05-hud.png",
+    "match": "blind-HzbGOWpXKPY-t3167",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b06-players.png",
+    "match": "blind-HzbGOWpXKPY-t3693",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Boon: Circle of Healing",
+        "Stake Out",
+        "Flow State",
+        "Fixated"
+      ],
+      "2": [
+        "Resurgence",
+        "Background Player",
+        "Saboteur",
+        "Breakout"
+      ],
+      "3": [
+        "Hyperfocus",
+        "Lithe",
+        "Déjà Vu",
+        "Prove Thyself"
+      ],
+      "4": [
+        "Kindred",
+        "Resilience",
+        "Lithe",
+        "Five Moves Ahead"
+      ]
+    }
+  },
+  {
+    "file": "b06-hud.png",
+    "match": "blind-HzbGOWpXKPY-t3693",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b07-players.png",
+    "match": "blind-HzbGOWpXKPY-t4017",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Boon: Circle of Healing",
+        "Stake Out",
+        "Flow State",
+        "Fixated"
+      ],
+      "2": [
+        "Hope",
+        "Made for This",
+        "Iron Will",
+        "Troubleshooter"
+      ],
+      "3": [
+        "Resilience",
+        "Déjà Vu",
+        [
+          "Bound by Obsession",
+          "Object of Obsession"
+        ],
+        "Lithe"
+      ],
+      "4": [
+        "Five Moves Ahead",
+        "Sprint Burst",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Unbreakable"
+      ]
+    }
+  },
+  {
+    "file": "b07-hud.png",
+    "match": "blind-HzbGOWpXKPY-t4017",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b08-players.png",
+    "match": "blind-HzbGOWpXKPY-t4652",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Boon: Circle of Healing",
+        "Stake Out",
+        "Flow State",
+        "Fixated"
+      ],
+      "2": [
+        "Botany Knowledge",
+        "Windows of Opportunity",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "We're Gonna Live Forever"
+      ],
+      "3": [
+        "We'll Make It",
+        "Déjà Vu",
+        "Built to Last",
+        "Unbreakable"
+      ],
+      "4": [
+        "Plot Twist",
+        "We're Gonna Live Forever",
+        "Dead Hard",
+        "Déjà Vu"
+      ]
+    }
+  },
+  {
+    "file": "b08-hud.png",
+    "match": "blind-HzbGOWpXKPY-t4652",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b09-players.png",
+    "match": "blind-HzbGOWpXKPY-t5167",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Boon: Circle of Healing",
+        "Stake Out",
+        "Flow State",
+        "Fixated"
+      ],
+      "2": [
+        "Flow State",
+        "Dead Hard",
+        "We're Gonna Live Forever",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ]
+      ],
+      "3": [
+        "Blast Mine",
+        "Stake Out",
+        "Mirrored Illusion",
+        "Hyperfocus"
+      ],
+      "4": [
+        "Dramaturgy",
+        "We're Gonna Live Forever",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Unbreakable"
+      ]
+    }
+  },
+  {
+    "file": "b09-hud.png",
+    "match": "blind-HzbGOWpXKPY-t5167",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b10-players.png",
+    "match": "blind-HzbGOWpXKPY-t6785",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Boon: Circle of Healing",
+        "Stake Out",
+        "Flow State",
+        "Fixated"
+      ],
+      "2": [
+        "We're Gonna Live Forever",
+        "Made for This",
+        "Resilience",
+        "Déjà Vu"
+      ],
+      "3": [
+        "Conviction",
+        "Soul Guard",
+        "We're Gonna Live Forever",
+        "Unbreakable"
+      ],
+      "4": [
+        "Lithe",
+        "Salvation's Cry",
+        "Five Moves Ahead",
+        "Distortion"
+      ]
+    }
+  },
+  {
+    "file": "b10-hud.png",
+    "match": "blind-HzbGOWpXKPY-t6785",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b11-players.png",
+    "match": "blind-HzbGOWpXKPY-t7623",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Boon: Circle of Healing",
+        "Stake Out",
+        "Flow State",
+        "Fixated"
+      ],
+      "2": [
+        "Autodidact",
+        "Deadline",
+        "Light-Footed",
+        "Fogwise"
+      ],
+      "3": [
+        "Deliverance",
+        "Resilience",
+        "Finesse",
+        "Lithe"
+      ],
+      "4": [
+        "We're Gonna Live Forever",
+        "Conviction",
+        "Soul Guard",
+        "Unbreakable"
+      ]
+    }
+  },
+  {
+    "file": "b11-hud.png",
+    "match": "blind-HzbGOWpXKPY-t7623",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b12-players.png",
+    "match": "blind-FpWlBm18AVo-t0184",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Sprint Burst",
+        "Boon: Dark Theory",
+        "Slippery Meat",
+        "Made for This"
+      ],
+      "2": [
+        "Appraisal",
+        "Fast Track",
+        "Specialist",
+        "Pharmacy"
+      ],
+      "3": [
+        "We're Gonna Live Forever",
+        "Made for This",
+        "Background Player",
+        "Last Stand"
+      ],
+      "4": [
+        "Iron Will",
+        "We're Gonna Live Forever",
+        "Background Player",
+        "Last Stand"
+      ]
+    }
+  },
+  {
+    "file": "b12-hud.png",
+    "match": "blind-FpWlBm18AVo-t0184",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b13-players.png",
+    "match": "blind-FpWlBm18AVo-t0938",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Sprint Burst",
+        "Boon: Dark Theory",
+        "Slippery Meat",
+        "Made for This"
+      ],
+      "2": [
+        "Residual Manifest",
+        "Resilience",
+        [
+          "Down to the Last",
+          "Sole Survivor"
+        ],
+        "Five Moves Ahead"
+      ],
+      "3": [
+        [
+          "Down to the Last",
+          "Sole Survivor"
+        ],
+        "Lithe",
+        "Prove Thyself",
+        "Boon: Steadfast"
+      ],
+      "4": [
+        "Head On",
+        "Blast Mine",
+        "Flashbang",
+        "Iron Will"
+      ]
+    }
+  },
+  {
+    "file": "b13-hud.png",
+    "match": "blind-FpWlBm18AVo-t0938",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b14-players.png",
+    "match": "blind-FpWlBm18AVo-t2136",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Sprint Burst",
+        "Boon: Dark Theory",
+        "Fixated",
+        "Made for This"
+      ],
+      "2": [
+        "Boon: Steadfast",
+        "Boon: Shadow Step",
+        "Boon: Exponential",
+        "Boon: Circle of Healing"
+      ],
+      "3": [
+        "Shoulder the Burden",
+        "Desperate Measures",
+        "Calm Spirit",
+        "Fixated"
+      ],
+      "4": [
+        "Background Player",
+        "Blast Mine",
+        "Residual Manifest",
+        "Saboteur"
+      ]
+    }
+  },
+  {
+    "file": "b14-hud.png",
+    "match": "blind-FpWlBm18AVo-t2136",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b15-players.png",
+    "match": "blind-d0o0hNcimP4-t0583",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Adrenaline",
+        "Balanced Landing",
+        "Dark Sense",
+        "Five Moves Ahead"
+      ],
+      "2": [
+        "Lithe",
+        "Déjà Vu",
+        "Resilience",
+        "Five Moves Ahead"
+      ],
+      "3": [
+        "Dead Hard",
+        "Iron Will",
+        "Last Stand",
+        "We'll Make It"
+      ],
+      "4": [
+        "We're Gonna Live Forever",
+        "Iron Will",
+        "Soul Guard",
+        "Conviction"
+      ]
+    }
+  },
+  {
+    "file": "b15-hud.png",
+    "match": "blind-d0o0hNcimP4-t0583",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "b16-players.png",
+    "match": "blind-TXLf6vtXcc4-t1048",
+    "split": "holdout",
+    "matchDetails": true,
+    "rows": {
+      "1": [
+        "Adrenaline",
+        "Balanced Landing",
+        "Valkyrie's Rage",
+        "Five Moves Ahead"
+      ],
+      "2": [
+        "Iron Will",
+        "Flow State",
+        [
+          "Will to Live",
+          "Decisive Strike"
+        ],
+        "Lithe"
+      ],
+      "3": [
+        "Boon: Circle of Healing",
+        "Boon: Shadow Step",
+        "Boon: Exponential",
+        "Tenacity"
+      ],
+      "4": [
+        "Balanced Landing",
+        "Finesse",
+        "Déjà Vu",
+        "Five Moves Ahead"
+      ]
+    }
+  },
+  {
+    "file": "b16-hud.png",
+    "match": "blind-TXLf6vtXcc4-t1048",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "x01-extra.png",
+    "match": "blind-extra-hzb-10",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "x02-extra.png",
+    "match": "blind-extra-hzb-1600",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "x03-extra.png",
+    "match": "blind-extra-hzb-6000",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "x04-extra.png",
+    "match": "blind-extra-fpw-end",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "x05-extra.png",
+    "match": "blind-extra-d0o-end",
+    "split": "holdout",
+    "matchDetails": false
+  },
+  {
+    "file": "x06-extra.png",
+    "match": "blind-extra-txl-end",
+    "split": "holdout",
+    "matchDetails": false
+  }
+]
