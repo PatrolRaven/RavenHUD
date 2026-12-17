@@ -118,8 +118,20 @@ internal sealed class UserSettings
 {
     public bool CardsLayout { get; set; } = true;
     public double Scale { get; set; } = 100;
+    public double IconSize { get; set; } = 36;
+    public double FontSize { get; set; } = 9;
     public double HudOpacity { get; set; } = 88;
+    public string OverlayTheme { get; set; } = "Classic";
+    public bool HideOverlayHeader { get; set; } = false;
+    public bool ShowPerkSummary { get; set; } = true;
     public int Position { get; set; } = 7;
+    public bool UseCustomPosition { get; set; } = false;
+    public double CustomPosX { get; set; } = -1;
+    public double CustomPosY { get; set; } = -1;
+    public bool AutoAttachGame { get; set; } = true;
+    public int AutoHideSeconds { get; set; } = 0;
+    public bool SoundOnUpdate { get; set; } = false;
+    public bool StartWithWindows { get; set; } = false;
     public bool HideOnFocusLoss { get; set; } = true;
     public bool RussianPerkNames { get; set; } = true;
     public bool HighlightKeyPerks { get; set; } = true;

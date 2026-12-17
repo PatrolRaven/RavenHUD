@@ -17,7 +17,17 @@ public partial class PreviewWindow : Window
 {
     private const int DefaultPosition = 7;
     private const double DefaultScale = 100;
+    private const double DefaultIconSize = 36;
+    private const double DefaultFontSize = 9;
     private const double DefaultOpacity = 88;
+
+    private static readonly (int Seconds, string Label)[] AutoHidePresets =
+    [
+        (0, "Всегда на экране"),
+        (8, "Скрывать через 8 сек"),
+        (15, "Скрывать через 15 сек"),
+        (30, "Скрывать через 30 сек")
+    ];
 
     private readonly RadioButton[] positionButtons = new RadioButton[9];
     private readonly NativeRecognizer recognizer = new();
@@ -42,7 +52,10 @@ public partial class PreviewWindow : Window
     private bool initializing = true;
     private int liveProcessing;
     private long lastLiveFrameTicks;
+    private long lastAutoAttachProbeTicks;
+    private long lastSnapshotUpdateTicks;
     private bool liveCaptureWasInterrupted;
+    private bool startMinimized;
 
     public PreviewWindow()
     {
@@ -71,8 +84,14 @@ public partial class PreviewWindow : Window
             button.Checked += (_, _) =>
             {
                 position = (int)button.Tag;
-                SaveCurrentSettings();
-                Refresh();
+                if (!initializing)
+                {
+                    settings.UseCustomPosition = false;
+                    DragModeToggle.IsChecked = false;
+                    UpdatePositionModeNote();
+                    SaveCurrentSettings();
+                    Refresh();
+                }
             };
             positionButtons[i] = button;
             Positions.Children.Add(button);
@@ -80,12 +99,31 @@ public partial class PreviewWindow : Window
 
         Cards.IsChecked = settings.CardsLayout;
         Column.IsChecked = !settings.CardsLayout;
+        ThemeClassic.IsChecked = string.Equals(settings.OverlayTheme, "Classic", StringComparison.OrdinalIgnoreCase);
+        ThemeGlass.IsChecked = string.Equals(settings.OverlayTheme, "Glass", StringComparison.OrdinalIgnoreCase);
+        ThemeContrast.IsChecked = string.Equals(settings.OverlayTheme, "Contrast", StringComparison.OrdinalIgnoreCase);
+        if (ThemeClassic.IsChecked != true && ThemeGlass.IsChecked != true && ThemeContrast.IsChecked != true)
+            ThemeClassic.IsChecked = true;
+
+        IconSizeSlider.Value = Math.Clamp(settings.IconSize, IconSizeSlider.Minimum, IconSizeSlider.Maximum);
+        FontSizeSlider.Value = Math.Clamp(settings.FontSize, FontSizeSlider.Minimum, FontSizeSlider.Maximum);
         Scale.Value = Math.Clamp(settings.Scale, Scale.Minimum, Scale.Maximum);
         HudOpacity.Value = Math.Clamp(settings.HudOpacity, HudOpacity.Minimum, HudOpacity.Maximum);
+
         HideOnFocusLossCheck.IsChecked = settings.HideOnFocusLoss;
+        AutoAttachGameCheck.IsChecked = settings.AutoAttachGame;
+        SoundOnUpdateCheck.IsChecked = settings.SoundOnUpdate;
         RussianPerksCheck.IsChecked = settings.RussianPerkNames;
         HighlightKeyPerksCheck.IsChecked = settings.HighlightKeyPerks;
+        ShowPerkSummaryCheck.IsChecked = settings.ShowPerkSummary;
+        HideHeaderCheck.IsChecked = settings.HideOverlayHeader;
         MinimizeToTrayCheck.IsChecked = settings.MinimizeToTray;
+        StartWithWindowsCheck.IsChecked = StartupRegistry.IsEnabled();
+
+        foreach ((int sec, string label) in AutoHidePresets)
+            AutoHideCombo.Items.Add(label);
+        int ahIndex = Array.FindIndex(AutoHidePresets, p => p.Seconds == settings.AutoHideSeconds);
+        AutoHideCombo.SelectedIndex = ahIndex >= 0 ? ahIndex : 0;
 
         foreach (HotKeyPreset preset in GlobalHotKey.Presets)
             HotKeyCombo.Items.Add(preset.Label);
@@ -102,18 +140,28 @@ public partial class PreviewWindow : Window
 
         SetupTrayIcon();
         VersionLabel.Text = UpdateService.CurrentVersionTag;
+        UpdatePositionModeNote();
+        RefreshAssetsReadinessUI();
         initializing = false;
 
         Loaded += async (_, _) =>
         {
             overlay = new OverlayWindow { Owner = this };
+            overlay.PositionDragged += OnOverlayPositionDragged;
             overlay.Show();
             hotKey.Attach(this);
             ApplySelectedHotKey();
             PopulateWindows();
+            RefreshAssetsReadinessUI();
             Refresh();
             liveTimer.Start();
             bool handledCli = await HandleCommandLineArgsAsync();
+            if (startMinimized && trayIcon is not null)
+            {
+                WindowState = WindowState.Minimized;
+                trayIcon.Visible = true;
+                Hide();
+            }
             if (!handledCli)
             {
                 _ = EnsureCatalogOnFirstRunAsync();
@@ -216,9 +264,137 @@ public partial class PreviewWindow : Window
                 await RunUpdateSelfTestAsync(args[i + 1]);
                 handled = true;
             }
+            else if (args[i] == "--minimized")
+            {
+                startMinimized = true;
+            }
         }
         return handled;
     }
+
+    private void SideTabChanged(object sender, RoutedEventArgs e)
+    {
+        if (OverlayTabPanel is null || CaptureTabPanel is null || AssetsTabPanel is null)
+            return;
+
+        OverlayTabPanel.Visibility = TabOverlay.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        CaptureTabPanel.Visibility = TabCapture.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        AssetsTabPanel.Visibility = TabAssets.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (TabAssets.IsChecked == true)
+            RefreshAssetsReadinessUI();
+    }
+
+    private void DragModeChanged(object sender, RoutedEventArgs e)
+    {
+        if (initializing)
+            return;
+
+        if (DragModeToggle.IsChecked == true && ScreenOverlayToggle.IsChecked != true)
+        {
+            ScreenOverlayToggle.IsChecked = true;
+        }
+        UpdatePositionModeNote();
+        Refresh();
+    }
+
+    private void OnOverlayPositionDragged(Point physicalTopLeft)
+    {
+        settings.UseCustomPosition = true;
+        settings.CustomPosX = physicalTopLeft.X;
+        settings.CustomPosY = physicalTopLeft.Y;
+        UpdatePositionModeNote();
+        SaveCurrentSettings();
+    }
+
+    private void UpdatePositionModeNote()
+    {
+        if (PositionModeNote is null)
+            return;
+
+        if (DragModeToggle.IsChecked == true)
+            PositionModeNote.Text = "Тяни оверлей ЛКМ, потом выключи режим";
+        else if (settings.UseCustomPosition && settings.CustomPosX >= 0)
+            PositionModeNote.Text = $"Своя точка: {settings.CustomPosX:0}, {settings.CustomPosY:0}";
+        else
+            PositionModeNote.Text = "Привязка по сетке";
+    }
+
+    private void AutoHideChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (initializing)
+            return;
+        SaveCurrentSettings();
+        Refresh();
+    }
+
+    private void StartWithWindowsChanged(object sender, RoutedEventArgs e)
+    {
+        if (initializing)
+            return;
+        bool want = StartWithWindowsCheck.IsChecked == true;
+        if (!StartupRegistry.SetEnabled(want, out string err))
+        {
+            initializing = true;
+            StartWithWindowsCheck.IsChecked = !want;
+            initializing = false;
+            SetLiveStatus(LiveStateKind.CaptureError, err);
+            return;
+        }
+        SaveCurrentSettings();
+    }
+
+    private void RefreshAssetsReadinessUI()
+    {
+        if (CatalogCheckText is null || ReferenceCheckText is null || AssetsBadge is null || SetupBanner is null)
+            return;
+
+        string? resolved = recognizer.FindAssetsPath(settings.AssetsDir);
+        string assetsDir = resolved ?? NativeRecognizer.GetDefaultAssetsDir();
+        string catalogDir = Path.Combine(assetsDir, "catalog");
+        int catCount = CountCatalogIcons(catalogDir);
+        bool hasRef = File.Exists(Path.Combine(assetsDir, "match-details.png"));
+
+        CatalogCheckText.Text = catCount >= 179
+            ? $"✓ Каталог значков: {catCount} / 179"
+            : $"○ Каталог значков: {catCount} / 179";
+        CatalogCheckText.Foreground = new SolidColorBrush(catCount >= 179
+            ? Color.FromRgb(127, 217, 168)
+            : Color.FromRgb(239, 195, 136));
+
+        ReferenceCheckText.Text = hasRef
+            ? "✓ Эталон Match Details: готов"
+            : "○ Эталон Match Details: не выбран";
+        ReferenceCheckText.Foreground = new SolidColorBrush(hasRef
+            ? Color.FromRgb(127, 217, 168)
+            : Color.FromRgb(239, 195, 136));
+
+        AssetsBadge.Text = $"Каталог {catCount}/179 · Эталон {(hasRef ? "✓" : "не выбран")}";
+        SetupBanner.Visibility = hasRef ? Visibility.Collapsed : Visibility.Visible;
+        if (!hasRef)
+        {
+            SetupBannerDetail.Text = catCount >= 179
+                ? "Каталог из 179 значков готов. Укажите один чистый скриншот Match Details → Players (1080p / 1440p / 4K)."
+                : "Каталог загружается автоматически. Также укажите один скриншот Match Details → Players (1080p / 1440p / 4K).";
+        }
+    }
+
+    private string SelectedOverlayTheme()
+    {
+        if (ThemeGlass.IsChecked == true) return "Glass";
+        if (ThemeContrast.IsChecked == true) return "Contrast";
+        return "Classic";
+    }
+
+    private OverlayStyleOptions CurrentOverlayStyle() => new(
+        Cards: Cards.IsChecked == true,
+        Opacity: HudOpacity.Value / 100.0,
+        RequestedScale: Scale.Value / 100.0,
+        IconSize: IconSizeSlider.Value,
+        FontSize: FontSizeSlider.Value < 6 ? 0 : FontSizeSlider.Value,
+        Theme: SelectedOverlayTheme(),
+        HideHeader: HideHeaderCheck.IsChecked == true,
+        ShowPerkSummary: ShowPerkSummaryCheck.IsChecked == true,
+        DragMode: DragModeToggle.IsChecked == true && ScreenOverlayToggle.IsChecked == true);
 
     private async Task RunUpdateSelfTestAsync(string reportPath)
     {
@@ -555,11 +731,31 @@ public partial class PreviewWindow : Window
 
     private void OnHotKeyPressed()
     {
+        int autoHideSec = AutoHideCombo.SelectedIndex >= 0 && AutoHideCombo.SelectedIndex < AutoHidePresets.Length
+            ? AutoHidePresets[AutoHideCombo.SelectedIndex].Seconds
+            : 0;
+        bool wasAutoHidden = autoHideSec > 0 && !overlayHiddenByHotKey && !currentSnapshot.IsDemo
+                             && lastSnapshotUpdateTicks > 0
+                             && Environment.TickCount64 - lastSnapshotUpdateTicks > autoHideSec * 1000L;
+
+        if (wasAutoHidden)
+        {
+            lastSnapshotUpdateTicks = Environment.TickCount64;
+            SetLiveStatus(currentSnapshot.StateKind, currentSnapshot.SummaryText);
+            Refresh();
+            return;
+        }
+
         overlayHiddenByHotKey = !overlayHiddenByHotKey;
         if (overlayHiddenByHotKey)
+        {
             SetLiveStatus(LiveStateKind.Waiting, "Оверлей скрыт горячей клавишей");
+        }
         else
+        {
+            lastSnapshotUpdateTicks = Environment.TickCount64;
             SetLiveStatus(currentSnapshot.StateKind, currentSnapshot.SummaryText);
+        }
         Refresh();
     }
 
@@ -569,6 +765,8 @@ public partial class PreviewWindow : Window
             return;
 
         bool screenMode = ScreenOverlayToggle.IsChecked == true;
+        if (!screenMode && DragModeToggle.IsChecked == true)
+            DragModeToggle.IsChecked = false;
         overlay.Owner = screenMode ? null : this;
         Refresh();
     }
@@ -577,11 +775,20 @@ public partial class PreviewWindow : Window
     {
         string? existingAssets = recognizer.FindAssetsPath(settings.AssetsDir);
         string catalogDir = Path.Combine(existingAssets ?? NativeRecognizer.GetDefaultAssetsDir(), "catalog");
-        int count = Directory.Exists(catalogDir) ? Directory.GetFiles(catalogDir, "*.png").Length : 0;
+        int count = CountCatalogIcons(catalogDir);
         if (count >= 179)
             return;
 
         await RunCatalogDownloadAsync(isAutoStartup: true);
+    }
+
+    private static int CountCatalogIcons(string catalogDir)
+    {
+        if (!Directory.Exists(catalogDir))
+            return 0;
+        return Directory.EnumerateFiles(catalogDir)
+            .Count(f => f.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)
+                     || f.EndsWith(".png", StringComparison.OrdinalIgnoreCase));
     }
 
     private async void DownloadCatalog(object sender, RoutedEventArgs e)
@@ -623,6 +830,7 @@ public partial class PreviewWindow : Window
                 ? $"Каталог готов: {total} значков (скачано {downloaded}, проверено {verified})."
                 : $"Каталог загружен ({total} значков). Осталось указать один эталон Match Details.";
             SetLiveStatus(LiveStateKind.Ready, hint);
+            RefreshAssetsReadinessUI();
         }
         catch (OperationCanceledException)
         {
@@ -672,6 +880,7 @@ public partial class PreviewWindow : Window
             (bool ok, string msg) = await Task.Run(() => recognizer.EnsureLoaded(assetsDir));
             SetLiveStatus(ok ? LiveStateKind.Ready : LiveStateKind.CaptureError,
                 ok ? $"Эталон сохранён и проверен ({msg})." : msg);
+            RefreshAssetsReadinessUI();
         }
         catch (Exception ex)
         {
@@ -784,7 +993,11 @@ public partial class PreviewWindow : Window
 
                     if (outcome.Snapshot is not null)
                     {
+                        bool isNewData = currentSnapshot.IsDemo || currentSnapshot.Rows.Length == 0
+                                         || !string.Equals(currentSnapshot.SummaryText, outcome.Snapshot.SummaryText, StringComparison.Ordinal);
                         ApplySnapshot(outcome.Snapshot, outcome.Snapshot.StateKind);
+                        if (isNewData && SoundOnUpdateCheck.IsChecked == true)
+                            SoftChime.Play();
                     }
                     else if (outcome.Screen == ScreenKind.Loading)
                     {
@@ -836,6 +1049,22 @@ public partial class PreviewWindow : Window
                     SetLiveStatus(LiveStateKind.Stale, "Прерывание захвата: нет новых кадров > 5 с.");
             }
         }
+        else if (AutoAttachGameCheck.IsChecked == true && !initializing)
+        {
+            long now = Environment.TickCount64;
+            if (now - lastAutoAttachProbeTicks > 2500)
+            {
+                lastAutoAttachProbeTicks = now;
+                nint myHwnd = new WindowInteropHelper(this).Handle;
+                WindowTarget? dbd = WindowCaptureService.EnumerateVisibleWindows(myHwnd)
+                    .FirstOrDefault(w => w.Title.Contains("Dead by Daylight", StringComparison.OrdinalIgnoreCase));
+                if (dbd is not null)
+                {
+                    PopulateWindows();
+                    StartCaptureOnHandle(dbd.Handle, dbd.Title);
+                }
+            }
+        }
 
         if (ScreenOverlayToggle.IsChecked == true || capture.IsCapturing)
             Refresh();
@@ -846,6 +1075,8 @@ public partial class PreviewWindow : Window
         if (overlay is null)
             return;
 
+        IconSizeValue.Text = $"{IconSizeSlider.Value:0} px";
+        FontSizeValue.Text = FontSizeSlider.Value < 6 ? "Скрыт" : $"{FontSizeSlider.Value:0} px";
         ScaleValue.Text = $"{Scale.Value:0}%";
         OpacityValue.Text = $"{HudOpacity.Value:0}%";
         bool showFrame = Screenshot.IsChecked == true && FrameImage.Source is not null;
@@ -890,7 +1121,7 @@ public partial class PreviewWindow : Window
 
         double margin = Math.Min(20, Math.Min(bounds.Width, bounds.Height) * .07);
         Size available = new(bounds.Width - 2 * margin, bounds.Height - 2 * margin);
-        Size panel = overlay.UpdatePanel(Cards.IsChecked == true, HudOpacity.Value / 100, Scale.Value / 100, available);
+        Size panel = overlay.UpdatePanel(CurrentOverlayStyle(), available);
         Point origin = new(
             bounds.X + margin + (available.Width - panel.Width) * (position % 3) / 2,
             bounds.Y + margin + (available.Height - panel.Height) * (position / 3) / 2);
@@ -905,13 +1136,25 @@ public partial class PreviewWindow : Window
         if (overlay is null)
             return;
 
+        int autoHideSec = AutoHideCombo.SelectedIndex >= 0 && AutoHideCombo.SelectedIndex < AutoHidePresets.Length
+            ? AutoHidePresets[AutoHideCombo.SelectedIndex].Seconds
+            : 0;
+        if (autoHideSec > 0 && DragModeToggle.IsChecked != true && !currentSnapshot.IsDemo && lastSnapshotUpdateTicks > 0)
+        {
+            if (Environment.TickCount64 - lastSnapshotUpdateTicks > autoHideSec * 1000L)
+            {
+                overlay.Hide();
+                return;
+            }
+        }
+
         DpiScale dpi = VisualTreeHelper.GetDpi(this);
         Rect physicalBounds;
 
         if (capture.IsCapturing && WindowCaptureService.IsWindowAlive(capture.TargetHandle))
         {
-            if (WindowCaptureService.IsWindowMinimized(capture.TargetHandle)
-                || (HideOnFocusLossCheck.IsChecked == true && !WindowCaptureService.IsWindowFocused(capture.TargetHandle)))
+            if (DragModeToggle.IsChecked != true && (WindowCaptureService.IsWindowMinimized(capture.TargetHandle)
+                || (HideOnFocusLossCheck.IsChecked == true && !WindowCaptureService.IsWindowFocused(capture.TargetHandle))))
             {
                 overlay.Hide();
                 return;
@@ -929,11 +1172,19 @@ public partial class PreviewWindow : Window
         double dipHeight = physicalBounds.Height / dpi.DpiScaleY;
         double margin = 24;
         Size available = new(Math.Max(100, dipWidth - 2 * margin), Math.Max(100, dipHeight - 2 * margin));
-        Size panel = overlay.UpdatePanel(Cards.IsChecked == true, HudOpacity.Value / 100, Scale.Value / 100, available);
+        Size panel = overlay.UpdatePanel(CurrentOverlayStyle(), available);
 
-        double dipX = margin + (available.Width - panel.Width) * (position % 3) / 2;
-        double dipY = margin + (available.Height - panel.Height) * (position / 3) / 2;
-        Point physical = new(physicalBounds.Left + dipX * dpi.DpiScaleX, physicalBounds.Top + dipY * dpi.DpiScaleY);
+        Point physical;
+        if (settings.UseCustomPosition && settings.CustomPosX >= 0 && settings.CustomPosY >= 0)
+        {
+            physical = new Point(settings.CustomPosX, settings.CustomPosY);
+        }
+        else
+        {
+            double dipX = margin + (available.Width - panel.Width) * (position % 3) / 2;
+            double dipY = margin + (available.Height - panel.Height) * (position / 3) / 2;
+            physical = new Point(physicalBounds.Left + dipX * dpi.DpiScaleX, physicalBounds.Top + dipY * dpi.DpiScaleY);
+        }
 
         if (!overlay.IsVisible)
             overlay.Show();
@@ -944,17 +1195,28 @@ public partial class PreviewWindow : Window
     {
         StopWindowCapture();
         Cards.IsChecked = true;
+        ThemeClassic.IsChecked = true;
         Dark.IsChecked = true;
+        IconSizeSlider.Value = DefaultIconSize;
+        FontSizeSlider.Value = DefaultFontSize;
         Scale.Value = DefaultScale;
         HudOpacity.Value = DefaultOpacity;
+        settings.UseCustomPosition = false;
+        DragModeToggle.IsChecked = false;
         positionButtons[DefaultPosition].IsChecked = true;
         ScreenOverlayToggle.IsChecked = false;
+        AutoAttachGameCheck.IsChecked = true;
         HideOnFocusLossCheck.IsChecked = true;
+        SoundOnUpdateCheck.IsChecked = false;
+        AutoHideCombo.SelectedIndex = 0;
         RussianPerksCheck.IsChecked = true;
         HighlightKeyPerksCheck.IsChecked = true;
+        ShowPerkSummaryCheck.IsChecked = true;
+        HideHeaderCheck.IsChecked = false;
         MinimizeToTrayCheck.IsChecked = true;
         HotKeyCombo.SelectedIndex = 0;
         overlayHiddenByHotKey = false;
+        UpdatePositionModeNote();
         ApplySnapshot(TeamSnapshot.Demo, LiveStateKind.Demo);
         SaveCurrentSettings();
     }
@@ -1058,6 +1320,7 @@ public partial class PreviewWindow : Window
     private void ApplySnapshot(TeamSnapshot snapshot, LiveStateKind statusKind)
     {
         currentSnapshot = snapshot;
+        lastSnapshotUpdateTicks = Environment.TickCount64;
         string? resolvedAssets = recognizer.FindAssetsPath(settings.AssetsDir);
         bool useRussian = RussianPerksCheck.IsChecked == true;
         bool highlight = HighlightKeyPerksCheck.IsChecked == true;
@@ -1085,14 +1348,18 @@ public partial class PreviewWindow : Window
             LiveStateKind.CaptureError => "ОШИБКА ЗАХВАТА",
             _ => "СТАТУС"
         };
-        LiveStateLabel.Foreground = new SolidColorBrush(kind switch
+        Color statusColor = kind switch
         {
             LiveStateKind.Ready => Color.FromRgb(127, 217, 168),
             LiveStateKind.LowConfidence => Color.FromRgb(242, 182, 90),
             LiveStateKind.Stale or LiveStateKind.CaptureError => Color.FromRgb(224, 122, 95),
             LiveStateKind.Waiting or LiveStateKind.Processing => Color.FromRgb(179, 175, 168),
             _ => Color.FromRgb(239, 195, 136)
-        });
+        };
+        SolidColorBrush brush = new(statusColor);
+        LiveStateLabel.Foreground = brush;
+        if (StatusDot is not null)
+            StatusDot.Fill = brush;
         RecognitionStatus.Text = text;
     }
 
@@ -1182,9 +1449,19 @@ public partial class PreviewWindow : Window
             return;
 
         settings.CardsLayout = Cards.IsChecked == true;
+        settings.OverlayTheme = SelectedOverlayTheme();
+        settings.IconSize = IconSizeSlider.Value;
+        settings.FontSize = FontSizeSlider.Value < 6 ? 0 : FontSizeSlider.Value;
         settings.Scale = Scale.Value;
         settings.HudOpacity = HudOpacity.Value;
         settings.Position = position;
+        settings.HideOverlayHeader = HideHeaderCheck.IsChecked == true;
+        settings.ShowPerkSummary = ShowPerkSummaryCheck.IsChecked == true;
+        settings.AutoAttachGame = AutoAttachGameCheck.IsChecked == true;
+        settings.SoundOnUpdate = SoundOnUpdateCheck.IsChecked == true;
+        settings.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
+        if (AutoHideCombo.SelectedIndex >= 0 && AutoHideCombo.SelectedIndex < AutoHidePresets.Length)
+            settings.AutoHideSeconds = AutoHidePresets[AutoHideCombo.SelectedIndex].Seconds;
         settings.HideOnFocusLoss = HideOnFocusLossCheck.IsChecked == true;
         settings.RussianPerkNames = RussianPerksCheck.IsChecked == true;
         settings.HighlightKeyPerks = HighlightKeyPerksCheck.IsChecked == true;

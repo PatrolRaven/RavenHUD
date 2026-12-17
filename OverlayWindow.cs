@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -10,6 +11,17 @@ using System.Windows.Shapes;
 using Path = System.Windows.Shapes.Path;
 
 namespace RavenHud;
+
+internal readonly record struct OverlayStyleOptions(
+    bool Cards,
+    double Opacity,
+    double RequestedScale,
+    double IconSize,
+    double FontSize,
+    string Theme,
+    bool HideHeader,
+    bool ShowPerkSummary,
+    bool DragMode);
 
 internal sealed class OverlayWindow : Window
 {
@@ -43,16 +55,19 @@ internal sealed class OverlayWindow : Window
         CornerRadius = new CornerRadius(8),
         BorderBrush = Ink("#A57C6248"),
         BorderThickness = new Thickness(1),
-        Padding = new Thickness(13, 10, 13, 11)
+        Padding = new Thickness(12, 9, 12, 10)
     };
     private readonly ScaleTransform scale = new();
-    private bool? cardsLayout;
+    private string? layoutKey;
     private TeamSnapshot currentSnapshot = TeamSnapshot.Demo;
     private Func<PerkSlot, string?>? iconResolver;
     private Func<string, string>? nameTranslator;
     private bool highlightCategories = true;
     private Size naturalSize;
-    private bool clickThroughApplied;
+    private bool? currentClickThrough;
+    private bool dragModeActive;
+
+    public event Action<Point>? PositionDragged;
 
     internal OverlayWindow()
     {
@@ -69,7 +84,8 @@ internal sealed class OverlayWindow : Window
         FontFamily = new FontFamily("Segoe UI");
         Content = panel;
         panel.LayoutTransform = scale;
-        SourceInitialized += (_, _) => ApplyClickThroughStyle();
+        SourceInitialized += (_, _) => SetClickThrough(!dragModeActive);
+        MouseLeftButtonDown += OnOverlayMouseDown;
     }
 
     internal void SetTeamData(TeamSnapshot snapshot, Func<PerkSlot, string?>? resolver, Func<string, string>? translator = null, bool highlightKeyPerks = true)
@@ -78,30 +94,93 @@ internal sealed class OverlayWindow : Window
         iconResolver = resolver;
         nameTranslator = translator;
         highlightCategories = highlightKeyPerks;
-        cardsLayout = null;
+        layoutKey = null;
     }
 
-    internal Size UpdatePanel(bool cards, double opacity, double requestedScale, Size available)
+    internal Size UpdatePanel(OverlayStyleOptions opts, Size available)
     {
-        if (cardsLayout != cards)
+        dragModeActive = opts.DragMode;
+        SetClickThrough(!opts.DragMode);
+
+        string newKey = $"{opts.Cards}|{opts.IconSize:0}|{opts.FontSize:0.0}|{opts.Theme}|{opts.HideHeader}|{opts.ShowPerkSummary}|{opts.DragMode}";
+        if (layoutKey != newKey)
         {
-            cardsLayout = cards;
+            layoutKey = newKey;
             scale.ScaleX = scale.ScaleY = 1;
-            panel.Child = BuildTeam(cards);
+            ApplyOuterTheme(opts);
+            panel.Child = BuildTeam(opts);
             panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             naturalSize = panel.DesiredSize;
         }
+        else
+        {
+            ApplyOuterBackground(opts);
+        }
 
-        panel.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(opacity * 255), 19, 21, 24));
-        double fittingScale = Math.Min(available.Width / naturalSize.Width, available.Height / naturalSize.Height);
-        scale.ScaleX = scale.ScaleY = Math.Min(requestedScale, fittingScale);
+        double fittingScale = Math.Min(available.Width / Math.Max(1, naturalSize.Width), available.Height / Math.Max(1, naturalSize.Height));
+        scale.ScaleX = scale.ScaleY = Math.Min(opts.RequestedScale, fittingScale);
         return new Size(naturalSize.Width * scale.ScaleX, naturalSize.Height * scale.ScaleY);
+    }
+
+    private void ApplyOuterTheme(OverlayStyleOptions opts)
+    {
+        ApplyOuterBackground(opts);
+        if (opts.DragMode)
+        {
+            panel.BorderBrush = Ink("#FFEFC388");
+            panel.BorderThickness = new Thickness(1.5);
+            panel.CornerRadius = new CornerRadius(8);
+            panel.Padding = new Thickness(12, 9, 12, 10);
+            Cursor = Cursors.SizeAll;
+            return;
+        }
+
+        Cursor = Cursors.Arrow;
+        switch (opts.Theme)
+        {
+            case "Glass":
+                panel.BorderBrush = Ink("#2AFFFFFF");
+                panel.BorderThickness = new Thickness(1);
+                panel.CornerRadius = new CornerRadius(10);
+                panel.Padding = new Thickness(10, 8, 10, 8);
+                break;
+            case "Contrast":
+                panel.BorderBrush = Ink("#D8A68253");
+                panel.BorderThickness = new Thickness(1.5);
+                panel.CornerRadius = new CornerRadius(7);
+                panel.Padding = new Thickness(12, 9, 12, 10);
+                break;
+            default:
+                panel.BorderBrush = Ink("#A57C6248");
+                panel.BorderThickness = new Thickness(1);
+                panel.CornerRadius = new CornerRadius(8);
+                panel.Padding = new Thickness(12, 9, 12, 10);
+                break;
+        }
+    }
+
+    private void ApplyOuterBackground(OverlayStyleOptions opts)
+    {
+        double alphaFactor = opts.Theme switch
+        {
+            "Glass" => opts.Opacity * 0.62,
+            "Contrast" => Math.Min(1.0, opts.Opacity * 1.12),
+            _ => opts.Opacity
+        };
+        byte a = (byte)Math.Round(Math.Clamp(alphaFactor, 0.12, 1.0) * 255);
+        Color baseColor = opts.Theme switch
+        {
+            "Glass" => Color.FromArgb(a, 14, 16, 20),
+            "Contrast" => Color.FromArgb(a, 9, 10, 12),
+            _ => Color.FromArgb(a, 19, 21, 24)
+        };
+        panel.Background = new SolidColorBrush(baseColor);
     }
 
     internal void MoveTo(Point physicalPixels, bool topmost)
     {
-        if (!clickThroughApplied)
-            ApplyClickThroughStyle();
+        if (currentClickThrough is null)
+            SetClickThrough(!dragModeActive);
 
         const uint noSize = 0x0001;
         const uint noZOrder = 0x0004;
@@ -126,8 +205,11 @@ internal sealed class OverlayWindow : Window
         }
     }
 
-    private void ApplyClickThroughStyle()
+    private void SetClickThrough(bool clickThrough)
     {
+        if (currentClickThrough == clickThrough)
+            return;
+
         nint hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == 0)
             return;
@@ -137,45 +219,85 @@ internal sealed class OverlayWindow : Window
         const int wsExToolWindow = 0x00000080;
         const int wsExNoActivate = 0x08000000;
         int exStyle = GetWindowLong(hwnd, gwlExStyle);
-        SetWindowLong(hwnd, gwlExStyle, exStyle | wsExTransparent | wsExToolWindow | wsExNoActivate);
-        clickThroughApplied = true;
+        if (clickThrough)
+            exStyle |= wsExTransparent | wsExToolWindow | wsExNoActivate;
+        else
+            exStyle = (exStyle | wsExToolWindow) & ~(wsExTransparent | wsExNoActivate);
+
+        SetWindowLong(hwnd, gwlExStyle, exStyle);
+        IsHitTestVisible = !clickThrough;
+        Focusable = !clickThrough;
+        currentClickThrough = clickThrough;
     }
 
-    private StackPanel BuildTeam(bool cards)
+    private void OnOverlayMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!dragModeActive || e.ChangedButton != MouseButton.Left)
+            return;
+
+        try
+        {
+            DragMove();
+            nint hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != 0 && GetWindowRect(hwnd, out RECT rect))
+                PositionDragged?.Invoke(new Point(rect.Left, rect.Top));
+        }
+        catch
+        {
+        }
+    }
+
+    private StackPanel BuildTeam(OverlayStyleOptions opts)
     {
         StackPanel content = new();
-        StackPanel heading = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, currentSnapshot.Rows.Length > 0 ? 8 : 0) };
-        string dotColor = currentSnapshot.StateKind switch
-        {
-            LiveStateKind.Ready => "#7FD9A8",
-            LiveStateKind.LowConfidence => "#F2B65A",
-            LiveStateKind.Stale or LiveStateKind.CaptureError => "#E07A5F",
-            LiveStateKind.Waiting or LiveStateKind.Processing => "#8C96A0",
-            _ => "#EFC388"
-        };
-        string badgeColor = currentSnapshot.StateKind switch
-        {
-            LiveStateKind.Demo => "#DDD0BC",
-            LiveStateKind.Stale or LiveStateKind.CaptureError => "#F09B84",
-            LiveStateKind.Waiting or LiveStateKind.Processing => "#B3AFA8",
-            _ => "#EFC388"
-        };
+        bool showHeader = !opts.HideHeader || currentSnapshot.Rows.Length == 0 || opts.DragMode;
 
-        heading.Children.Add(new Ellipse
+        if (showHeader)
         {
-            Width = 5, Height = 5, Fill = Ink(dotColor),
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0)
-        });
-        heading.Children.Add(Label("КОМАНДА", "#F1EBE2", 10, FontWeights.SemiBold));
-        heading.Children.Add(new TextBlock
-        {
-            Text = currentSnapshot.BadgeText,
-            Foreground = Ink(badgeColor),
-            FontSize = 10,
-            FontWeight = currentSnapshot.IsDemo ? FontWeights.Normal : FontWeights.SemiBold,
-            Margin = new Thickness(9, 0, 0, 0)
-        });
-        content.Children.Add(heading);
+            StackPanel heading = new()
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(0, 0, 0, currentSnapshot.Rows.Length > 0 ? 7 : 0)
+            };
+            string dotColor = currentSnapshot.StateKind switch
+            {
+                LiveStateKind.Ready => "#7FD9A8",
+                LiveStateKind.LowConfidence => "#F2B65A",
+                LiveStateKind.Stale or LiveStateKind.CaptureError => "#E07A5F",
+                LiveStateKind.Waiting or LiveStateKind.Processing => "#8C96A0",
+                _ => "#EFC388"
+            };
+            string badgeColor = currentSnapshot.StateKind switch
+            {
+                LiveStateKind.Demo => "#DDD0BC",
+                LiveStateKind.Stale or LiveStateKind.CaptureError => "#F09B84",
+                LiveStateKind.Waiting or LiveStateKind.Processing => "#B3AFA8",
+                _ => "#EFC388"
+            };
+
+            heading.Children.Add(new Ellipse
+            {
+                Width = 5, Height = 5, Fill = Ink(dotColor),
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0)
+            });
+            heading.Children.Add(Label(opts.DragMode ? "ПЕРЕТАЩИ МЫШКОЙ" : "КОМАНДА", opts.DragMode ? "#EFC388" : "#F1EBE2", 10, FontWeights.SemiBold));
+            if (!opts.DragMode)
+            {
+                heading.Children.Add(new TextBlock
+                {
+                    Text = currentSnapshot.BadgeText,
+                    Foreground = Ink(badgeColor),
+                    FontSize = 10,
+                    FontWeight = currentSnapshot.IsDemo ? FontWeights.Normal : FontWeights.SemiBold,
+                    Margin = new Thickness(8, 0, 0, 0)
+                });
+            }
+
+            if (opts.ShowPerkSummary && !opts.DragMode && !currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
+                AddPerkSummaryPills(heading);
+
+            content.Children.Add(heading);
+        }
 
         if (currentSnapshot.Rows.Length == 0)
         {
@@ -191,22 +313,58 @@ internal sealed class OverlayWindow : Window
 
         StackPanel team = new()
         {
-            Orientation = cards ? Orientation.Horizontal : Orientation.Vertical,
+            Orientation = opts.Cards ? Orientation.Horizontal : Orientation.Vertical,
             Opacity = currentSnapshot.StateKind == LiveStateKind.Stale ? 0.62 : 1.0
         };
         for (int i = 0; i < currentSnapshot.Rows.Length; i++)
-            team.Children.Add(BuildPlayer(currentSnapshot.Rows[i], i, cards));
+            team.Children.Add(BuildPlayer(currentSnapshot.Rows[i], i, opts));
 
         content.Children.Add(team);
         return content;
     }
 
-    private Border BuildPlayer(PlayerRow playerRow, int visualIndex, bool cards)
+    private void AddPerkSummaryPills(StackPanel heading)
     {
-        StackPanel row = new() { Orientation = cards ? Orientation.Vertical : Orientation.Horizontal };
-        string rowTitle = cards ? $"Игрок {playerRow.RowNumber}" : $"{playerRow.RowNumber:00}";
-        TextBlock label = Label(rowTitle, playerRow.Inferred ? "#B8B2A8" : "#E7E1D8", 11, FontWeights.SemiBold);
-        label.Margin = cards ? new Thickness(0, 0, 0, 5) : new Thickness(0, 0, 10, 0);
+        int anti = 0, exh = 0, sup = 0;
+        foreach (PlayerRow row in currentSnapshot.Rows)
+        {
+            foreach (PerkSlot slot in row.Slots)
+            {
+                if (slot.State is not (PerkSlotState.Perk or PerkSlotState.Candidate))
+                    continue;
+                switch (PerkCategories.Classify(slot))
+                {
+                    case PerkCategory.AntiTunnel: anti++; break;
+                    case PerkCategory.Exhaustion: exh++; break;
+                    case PerkCategory.Support: sup++; break;
+                }
+            }
+        }
+        if (anti == 0 && exh == 0 && sup == 0)
+            return;
+
+        StackPanel pills = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        if (anti > 0) pills.Children.Add(MakeSummaryChip("#E56B6F", $"Ант {anti}"));
+        if (exh > 0) pills.Children.Add(MakeSummaryChip("#F4C95D", $"Уст {exh}"));
+        if (sup > 0) pills.Children.Add(MakeSummaryChip("#6AD49B", $"Под {sup}"));
+        heading.Children.Add(pills);
+    }
+
+    private static StackPanel MakeSummaryChip(string dotHex, string text)
+    {
+        StackPanel sp = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+        sp.Children.Add(new Ellipse { Width = 5, Height = 5, Fill = Ink(dotHex), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 3, 0) });
+        sp.Children.Add(new TextBlock { Text = text, Foreground = Ink("#D8D3CA"), FontSize = 9.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        return sp;
+    }
+
+    private Border BuildPlayer(PlayerRow playerRow, int visualIndex, OverlayStyleOptions opts)
+    {
+        StackPanel row = new() { Orientation = opts.Cards ? Orientation.Vertical : Orientation.Horizontal };
+        string rowTitle = opts.Cards ? $"Игрок {playerRow.RowNumber}" : $"{playerRow.RowNumber:00}";
+        double rowLabelFont = Math.Clamp(opts.FontSize > 0 ? opts.FontSize + 1.5 : 10.5, 10, 14);
+        TextBlock label = Label(rowTitle, playerRow.Inferred ? "#B8B2A8" : (opts.Theme == "Contrast" ? "#FFFFFF" : "#E7E1D8"), rowLabelFont, FontWeights.SemiBold);
+        label.Margin = opts.Cards ? new Thickness(0, 0, 0, 5) : new Thickness(0, 0, 9, 0);
         label.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(label);
 
@@ -215,19 +373,32 @@ internal sealed class OverlayWindow : Window
         {
             PerkSlot slot = playerRow.Slots[slotIndex];
             if (currentSnapshot.IsDemo)
-                slots.Children.Add(BuildDemoTile(visualIndex, slotIndex));
+                slots.Children.Add(BuildDemoTile(visualIndex, slotIndex, opts));
             else
-                slots.Children.Add(BuildRecognizedTile(slot, slotIndex));
+                slots.Children.Add(BuildRecognizedTile(slot, slotIndex, opts));
         }
         row.Children.Add(slots);
+
+        string cardBg = opts.Theme switch
+        {
+            "Glass" => "#22181B20",
+            "Contrast" => "#8815171B",
+            _ => "#40202327"
+        };
+        string cardBorder = opts.Theme switch
+        {
+            "Glass" => "#24FFFFFF",
+            "Contrast" => playerRow.Inferred ? "#44FFFFFF" : "#66FFFFFF",
+            _ => playerRow.Inferred ? "#2AFFFFFF" : "#40FFFFFF"
+        };
 
         Border card = new()
         {
             Child = row,
-            Padding = cards ? new Thickness(7, 5, 7, 7) : new Thickness(7, 5, 7, 5),
-            Margin = new Thickness(cards && visualIndex > 0 ? 6 : 0, !cards && visualIndex > 0 ? 4 : 0, 0, 0),
-            Background = Ink("#40202327"),
-            BorderBrush = Ink(playerRow.Inferred ? "#2AFFFFFF" : "#40FFFFFF"),
+            Padding = opts.Cards ? new Thickness(7, 5, 7, 7) : new Thickness(7, 5, 7, 5),
+            Margin = new Thickness(opts.Cards && visualIndex > 0 ? 6 : 0, !opts.Cards && visualIndex > 0 ? 4 : 0, 0, 0),
+            Background = Ink(cardBg),
+            BorderBrush = Ink(cardBorder),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(5)
         };
@@ -238,26 +409,67 @@ internal sealed class OverlayWindow : Window
         return card;
     }
 
-    private static Border BuildDemoTile(int player, int slot)
+    private static StackPanel BuildDemoTile(int player, int slot, OverlayStyleOptions opts)
     {
         int glyph = (player * 4 + slot) % Glyphs.Length;
         int palette = (player * 3 + slot) % TileColors.Length;
-        return new Border
+        double boxSize = Math.Clamp(opts.IconSize, 24, 64);
+        double glyphSize = Math.Round(boxSize * 0.56);
+        bool showText = opts.FontSize >= 6;
+        double colWidth = showText ? Math.Max(boxSize + 8, Math.Round(opts.FontSize * 6.4)) : boxSize;
+
+        Border box = new()
         {
-            Height = 32, Width = 32, CornerRadius = new CornerRadius(4),
-            Background = Ink(TileColors[palette]), BorderBrush = Ink("#55FFFFFF"),
-            BorderThickness = new Thickness(1), Margin = new Thickness(slot == 0 ? 0 : 4, 0, 0, 0),
+            Height = boxSize,
+            Width = boxSize,
+            CornerRadius = new CornerRadius(5),
+            Background = Ink(TileColors[palette]),
+            BorderBrush = Ink(opts.Theme == "Contrast" ? "#88FFFFFF" : "#55FFFFFF"),
+            BorderThickness = new Thickness(1),
+            HorizontalAlignment = HorizontalAlignment.Center,
             Child = new Path
             {
                 Data = Geometry.Parse(Glyphs[glyph]), Stretch = Stretch.Uniform,
-                Width = 19, Height = 19, Stroke = Ink(MarkColors[palette]), StrokeThickness = 1.35,
+                Width = glyphSize, Height = glyphSize, Stroke = Ink(MarkColors[palette]), StrokeThickness = 1.4,
                 StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
             }
         };
+
+        StackPanel stack = new()
+        {
+            Width = colWidth,
+            Margin = new Thickness(slot == 0 ? 0 : 4, 0, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        stack.Children.Add(box);
+
+        if (showText)
+        {
+            double lh = Math.Round(opts.FontSize * 1.18);
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"Слот {slot + 1}",
+                Foreground = Ink(opts.Theme == "Contrast" ? "#FFFFFF" : "#DCD6CC"),
+                FontSize = opts.FontSize,
+                LineHeight = lh,
+                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                TextAlignment = TextAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Width = colWidth,
+                Margin = new Thickness(0, 3, 0, 0)
+            });
+        }
+
+        return stack;
     }
 
-    private StackPanel BuildRecognizedTile(PerkSlot slot, int slotIndex)
+    private StackPanel BuildRecognizedTile(PerkSlot slot, int slotIndex, OverlayStyleOptions opts)
     {
+        double boxSize = Math.Clamp(opts.IconSize, 24, 64);
+        double imgSize = Math.Max(18, boxSize - 4);
+        bool showText = opts.FontSize >= 6;
+        double colWidth = showText ? Math.Max(boxSize + 10, Math.Round(opts.FontSize * 6.8)) : boxSize;
+
         string bgColor = slot.State switch
         {
             PerkSlotState.Perk => "#3B2848",
@@ -267,8 +479,8 @@ internal sealed class OverlayWindow : Window
         };
         string borderColor = slot.State switch
         {
-            PerkSlotState.Perk => "#88C79EE6",
-            PerkSlotState.Candidate => "#A0EFC388",
+            PerkSlotState.Perk => opts.Theme == "Contrast" ? "#B8D9B5F5" : "#88C79EE6",
+            PerkSlotState.Candidate => "#B8EFC388",
             PerkSlotState.Empty => "#30FFFFFF",
             _ => "#48FFFFFF"
         };
@@ -284,8 +496,8 @@ internal sealed class OverlayWindow : Window
             visual = new Image
             {
                 Source = bitmap,
-                Width = 30,
-                Height = 30,
+                Width = imgSize,
+                Height = imgSize,
                 Stretch = Stretch.Uniform
             };
             RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
@@ -303,7 +515,7 @@ internal sealed class OverlayWindow : Window
             {
                 Text = symbol,
                 Foreground = Ink(slot.State == PerkSlotState.Candidate ? "#F6D39A" : "#EFE9DF"),
-                FontSize = symbol.Length > 2 ? 9 : 11,
+                FontSize = Math.Max(9, Math.Round(boxSize * (symbol.Length > 2 ? 0.25 : 0.32))),
                 FontWeight = FontWeights.SemiBold,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
@@ -319,9 +531,9 @@ internal sealed class OverlayWindow : Window
             {
                 boxContent.Children.Add(new Border
                 {
-                    Height = 2.5,
+                    Height = Math.Max(2.5, Math.Round(boxSize * 0.08)),
                     Background = Ink(tagColor),
-                    CornerRadius = new CornerRadius(1),
+                    CornerRadius = new CornerRadius(1.5),
                     VerticalAlignment = VerticalAlignment.Bottom,
                     Margin = new Thickness(3, 0, 3, 1.5)
                 });
@@ -330,8 +542,8 @@ internal sealed class OverlayWindow : Window
 
         Border box = new()
         {
-            Height = 34,
-            Width = 34,
+            Height = boxSize,
+            Width = boxSize,
             CornerRadius = new CornerRadius(5),
             Background = Ink(bgColor),
             BorderBrush = Ink(borderColor),
@@ -340,35 +552,40 @@ internal sealed class OverlayWindow : Window
             Child = boxContent
         };
 
-        TextBlock caption = new()
-        {
-            Text = slot.FormatShortLabel(nameTranslator),
-            Foreground = Ink(slot.State switch
-            {
-                PerkSlotState.Perk => "#ECE6DD",
-                PerkSlotState.Candidate => "#EFC388",
-                _ => "#9A958E"
-            }),
-            FontSize = 8.5,
-            LineHeight = 10,
-            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-            FontWeight = slot.State == PerkSlotState.Perk ? FontWeights.Medium : FontWeights.Normal,
-            TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            Width = 60,
-            MaxHeight = 21,
-            Margin = new Thickness(0, 3, 0, 0)
-        };
-
         StackPanel stack = new()
         {
-            Width = 60,
+            Width = colWidth,
             Margin = new Thickness(slotIndex == 0 ? 0 : 4, 0, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Center
         };
         stack.Children.Add(box);
-        stack.Children.Add(caption);
+
+        if (showText)
+        {
+            double lh = Math.Round(opts.FontSize * 1.18);
+            TextBlock caption = new()
+            {
+                Text = slot.FormatShortLabel(nameTranslator),
+                Foreground = Ink(slot.State switch
+                {
+                    PerkSlotState.Perk => opts.Theme == "Contrast" ? "#FFFFFF" : "#ECE6DD",
+                    PerkSlotState.Candidate => "#EFC388",
+                    _ => "#9A958E"
+                }),
+                FontSize = opts.FontSize,
+                LineHeight = lh,
+                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                FontWeight = slot.State == PerkSlotState.Perk ? FontWeights.Medium : FontWeights.Normal,
+                TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Width = colWidth,
+                MaxHeight = lh * 2 + 2,
+                Margin = new Thickness(0, 3, 0, 0)
+            };
+            stack.Children.Add(caption);
+        }
+
         return stack;
     }
 
@@ -383,7 +600,7 @@ internal sealed class OverlayWindow : Window
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
             bmp.UriSource = new Uri(path, UriKind.Absolute);
-            bmp.DecodePixelWidth = 64;
+            bmp.DecodePixelWidth = 96;
             bmp.EndInit();
             bmp.Freeze();
             iconCache[path] = bmp;
@@ -410,6 +627,13 @@ internal sealed class OverlayWindow : Window
         new() { Text = text, Foreground = Ink(color), FontSize = size, FontWeight = weight };
 
     private static SolidColorBrush Ink(string color) => new((Color)ColorConverter.ConvertFromString(color));
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(nint window, out RECT rect);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

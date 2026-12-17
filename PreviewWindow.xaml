@@ -1,7 +1,7 @@
 <Window x:Class="RavenHud.PreviewWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="RavenHUD" Width="1160" Height="740" MinWidth="840" MinHeight="680"
+        Title="RavenHUD" Width="1180" Height="750" MinWidth="880" MinHeight="680"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI"
         Background="#151617" Foreground="{StaticResource Ink}" UseLayoutRounding="True">
     <Window.Resources>
@@ -17,7 +17,7 @@
             </Setter>
         </Style>
         <Style TargetType="Slider">
-            <Setter Property="Height" Value="24"/>
+            <Setter Property="Height" Value="22"/>
             <Setter Property="IsMoveToPointEnabled" Value="True"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -32,17 +32,46 @@
                                               Background="#515052" Focusable="False"/>
                             </Track.IncreaseRepeatButton>
                             <Track.Thumb>
-                                <Thumb Width="16">
+                                <Thumb Width="15">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
                                             <Grid Background="Transparent">
-                                                <Ellipse Height="14" Width="14" Fill="{StaticResource Accent}"/>
+                                                <Ellipse Height="13" Width="13" Fill="{StaticResource Accent}"/>
                                             </Grid>
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>
                             </Track.Thumb>
                         </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SideTab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="6,8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="5"
+                                Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#252628"/>
+                                <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#382E24"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#8A6A43"/>
+                                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -137,140 +166,265 @@
     </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="73"/>
+            <RowDefinition Height="64"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="32"/>
         </Grid.RowDefinitions>
+
+        <!-- Header -->
         <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Background="#1A1B1C">
-            <DockPanel VerticalAlignment="Center" Margin="23,0">
+            <DockPanel VerticalAlignment="Center" Margin="20,0">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="VersionLabel" Text="v1.2.0" Foreground="{StaticResource Muted}"
+                    <TextBlock x:Name="VersionLabel" Text="v1.3.0" Foreground="{StaticResource Muted}"
                                FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <Button x:Name="UpdateButton" Content="Проверить обновления" Style="{StaticResource Action}"
                             Click="CheckUpdatesClick" Padding="11,6"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Width="36" Height="36" CornerRadius="6" Background="#382E24" BorderBrush="#6E563B" BorderThickness="1">
+                    <Border Width="34" Height="34" CornerRadius="6" Background="#382E24" BorderBrush="#6E563B" BorderThickness="1">
                         <Path Data="M 2,4 L 13,7 L 21,2 L 18,13 L 10,20 L 12,13 L 6,12 Z"
-                              Height="20" Width="20" Stretch="Uniform" Fill="{StaticResource Accent}"/>
+                              Height="18" Width="18" Stretch="Uniform" Fill="{StaticResource Accent}"/>
                     </Border>
-                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="RavenHUD" FontSize="24" FontWeight="SemiBold" LineHeight="27"/>
-                        <TextBlock Text="Оверлей перков команды" Foreground="{StaticResource Muted}" FontSize="12"/>
+                    <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="RavenHUD" FontSize="22" FontWeight="SemiBold" LineHeight="24"/>
+                        <TextBlock Text="Оверлей перков команды" Foreground="{StaticResource Muted}" FontSize="11.5"/>
                     </StackPanel>
                 </StackPanel>
             </DockPanel>
         </Border>
+
+        <!-- Main Body -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="288"/>
+                <ColumnDefinition Width="314"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <Border Background="#1A1B1C" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="22,18,22,18">
-                        <TextBlock Text="Компоновка" Style="{StaticResource SectionLabel}"/>
-                        <UniformGrid Columns="2" Margin="0,0,0,16">
-                            <RadioButton x:Name="Cards" Content="Карточки" GroupName="Layout" IsChecked="True"
-                                         Style="{StaticResource Option}" Checked="PreviewChanged" Margin="0,0,3,0"/>
-                            <RadioButton x:Name="Column" Content="Колонка" GroupName="Layout" Style="{StaticResource Option}"
-                                         Checked="PreviewChanged" Margin="3,0,0,0"/>
-                        </UniformGrid>
-                        <DockPanel>
-                            <TextBlock x:Name="ScaleValue" DockPanel.Dock="Right" Foreground="{StaticResource Accent}"/>
-                            <TextBlock Text="Масштаб" Style="{StaticResource SectionLabel}" Margin="0"/>
-                        </DockPanel>
-                        <Slider x:Name="Scale" Minimum="60" Maximum="125" Value="100" TickFrequency="1"
-                                SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" Margin="0,1,0,12"
-                                AutomationProperties.Name="Масштаб" ValueChanged="PreviewChanged"/>
-                        <DockPanel>
-                            <TextBlock x:Name="OpacityValue" DockPanel.Dock="Right" Foreground="{StaticResource Accent}"/>
-                            <TextBlock Text="Непрозрачность фона HUD" Style="{StaticResource SectionLabel}" Margin="0"/>
-                        </DockPanel>
-                        <Slider x:Name="HudOpacity" Minimum="30" Maximum="100" Value="88" TickFrequency="1"
-                                SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" Margin="0,1,0,14"
-                                AutomationProperties.Name="Непрозрачность фона HUD" ValueChanged="PreviewChanged"/>
-                        <TextBlock Text="Положение" Style="{StaticResource SectionLabel}"/>
-                        <UniformGrid x:Name="Positions" Rows="3" Columns="3" Width="153"
-                                     HorizontalAlignment="Left" Margin="-2,0,0,14"/>
-                        <WrapPanel Margin="0,0,0,4">
-                            <Button Content="Сбросить" Style="{StaticResource Action}" Click="Reset" Margin="0,0,6,6"/>
-                            <Button x:Name="DemoButton" Content="Демо" Style="{StaticResource Action}" Click="RestoreDemo"
-                                    IsEnabled="False" Margin="0,0,6,6" ToolTip="Вернуть тестовые значки"/>
-                            <Button x:Name="ClearButton" Content="Очистить" Style="{StaticResource Action}" Click="ClearMatch"
-                                    IsEnabled="False" Margin="0,0,0,6" ToolTip="Очистить перки прошлого матча"/>
-                        </WrapPanel>
 
-                        <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,12,0,0">
-                            <StackPanel>
-                                <TextBlock Text="Живой захват окна (WGC)" Style="{StaticResource SectionLabel}"/>
+            <!-- Left 3-Tab Sidebar -->
+            <Border Background="#1A1B1C" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Segmented Tabs -->
+                    <Border Margin="16,14,16,0" Background="#131415" BorderBrush="{StaticResource Line}"
+                            BorderThickness="1" CornerRadius="6" Padding="3">
+                        <UniformGrid Columns="3">
+                            <RadioButton x:Name="TabOverlay" Content="Оверлей" GroupName="SideTabs" IsChecked="True"
+                                         Style="{StaticResource SideTab}" Checked="SideTabChanged"/>
+                            <RadioButton x:Name="TabCapture" Content="Захват" GroupName="SideTabs"
+                                         Style="{StaticResource SideTab}" Checked="SideTabChanged"/>
+                            <RadioButton x:Name="TabAssets" Content="Эталоны" GroupName="SideTabs"
+                                         Style="{StaticResource SideTab}" Checked="SideTabChanged"/>
+                        </UniformGrid>
+                    </Border>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <Grid Margin="18,14,18,16">
+
+                            <!-- TAB 1: ОВЕРЛЕЙ -->
+                            <StackPanel x:Name="OverlayTabPanel">
+                                <TextBlock Text="Компоновка" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
+                                <UniformGrid Columns="2" Margin="0,0,0,12">
+                                    <RadioButton x:Name="Cards" Content="Карточки" GroupName="Layout" IsChecked="True"
+                                                 Style="{StaticResource Option}" Checked="PreviewChanged" Margin="0,0,3,0"/>
+                                    <RadioButton x:Name="Column" Content="Колонка" GroupName="Layout" Style="{StaticResource Option}"
+                                                 Checked="PreviewChanged" Margin="3,0,0,0"/>
+                                </UniformGrid>
+
+                                <TextBlock Text="Стиль HUD" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
+                                <UniformGrid Columns="3" Margin="0,0,0,14">
+                                    <RadioButton x:Name="ThemeClassic" Content="Классика" GroupName="HudTheme" IsChecked="True"
+                                                 Style="{StaticResource Option}" Padding="4,6" FontSize="11.5" Checked="PreviewChanged" Margin="0,0,3,0"/>
+                                    <RadioButton x:Name="ThemeGlass" Content="Стекло" GroupName="HudTheme"
+                                                 Style="{StaticResource Option}" Padding="4,6" FontSize="11.5" Checked="PreviewChanged" Margin="2,0,2,0"/>
+                                    <RadioButton x:Name="ThemeContrast" Content="Контраст" GroupName="HudTheme"
+                                                 Style="{StaticResource Option}" Padding="4,6" FontSize="11.5" Checked="PreviewChanged" Margin="3,0,0,0"/>
+                                </UniformGrid>
+
+                                <DockPanel>
+                                    <TextBlock x:Name="IconSizeValue" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontSize="12"/>
+                                    <TextBlock Text="Размер иконок перков" Style="{StaticResource SectionLabel}" Margin="0"/>
+                                </DockPanel>
+                                <Slider x:Name="IconSizeSlider" Minimum="24" Maximum="64" Value="36" TickFrequency="2"
+                                        SmallChange="2" LargeChange="4" IsSnapToTickEnabled="True" Margin="0,1,0,9"
+                                        AutomationProperties.Name="Размер иконок перков" ValueChanged="PreviewChanged"/>
+
+                                <DockPanel>
+                                    <TextBlock x:Name="FontSizeValue" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontSize="12"/>
+                                    <TextBlock Text="Размер текста названий" Style="{StaticResource SectionLabel}" Margin="0"/>
+                                </DockPanel>
+                                <Slider x:Name="FontSizeSlider" Minimum="0" Maximum="16" Value="9" TickFrequency="1"
+                                        SmallChange="1" LargeChange="2" IsSnapToTickEnabled="True" Margin="0,1,0,9"
+                                        AutomationProperties.Name="Размер текста названий" ValueChanged="PreviewChanged"/>
+
+                                <DockPanel>
+                                    <TextBlock x:Name="ScaleValue" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontSize="12"/>
+                                    <TextBlock Text="Общий масштаб панели" Style="{StaticResource SectionLabel}" Margin="0"/>
+                                </DockPanel>
+                                <Slider x:Name="Scale" Minimum="60" Maximum="125" Value="100" TickFrequency="1"
+                                        SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" Margin="0,1,0,9"
+                                        AutomationProperties.Name="Масштаб" ValueChanged="PreviewChanged"/>
+
+                                <DockPanel>
+                                    <TextBlock x:Name="OpacityValue" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontSize="12"/>
+                                    <TextBlock Text="Непрозрачность фона" Style="{StaticResource SectionLabel}" Margin="0"/>
+                                </DockPanel>
+                                <Slider x:Name="HudOpacity" Minimum="30" Maximum="100" Value="88" TickFrequency="1"
+                                        SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" Margin="0,1,0,12"
+                                        AutomationProperties.Name="Непрозрачность фона HUD" ValueChanged="PreviewChanged"/>
+
+                                <TextBlock Text="Положение на экране" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <UniformGrid x:Name="Positions" Rows="3" Columns="3" Width="126" HorizontalAlignment="Left" Margin="-2,0,0,0"/>
+                                    <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                        <ToggleButton x:Name="DragModeToggle" Content="Двигать мышкой"
+                                                      Style="{StaticResource ToggleAction}" Padding="8,7" FontSize="11.5"
+                                                      Checked="DragModeChanged" Unchecked="DragModeChanged"
+                                                      ToolTip="Перетащи оверлей в любую точку экрана левой кнопкой мыши"/>
+                                        <TextBlock x:Name="PositionModeNote" Text="Привязка по сетке" FontSize="10.5"
+                                                   Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="2,6,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <CheckBox x:Name="RussianPerksCheck" Content="Названия перков на русском"
+                                          IsChecked="True" FontSize="12" Margin="0,0,0,6"
+                                          Checked="PerkLanguageChanged" Unchecked="PerkLanguageChanged"/>
+                                <CheckBox x:Name="HighlightKeyPerksCheck" Content="Подсветка ключевых перков"
+                                          IsChecked="True" FontSize="12" Margin="0,0,0,6"
+                                          Checked="PerkLanguageChanged" Unchecked="PerkLanguageChanged"
+                                          ToolTip="Красная — антитуннель, жёлтая — усталость, зелёная — лечение/инфа"/>
+                                <CheckBox x:Name="ShowPerkSummaryCheck" Content="Сводка ключевых перков в шапке"
+                                          IsChecked="True" FontSize="12" Margin="0,0,0,6"
+                                          Checked="PreviewChanged" Unchecked="PreviewChanged"/>
+                                <CheckBox x:Name="HideHeaderCheck" Content="Скрывать заголовок «КОМАНДА»"
+                                          IsChecked="False" FontSize="12" Margin="0,0,0,2"
+                                          Checked="PreviewChanged" Unchecked="PreviewChanged"/>
+                            </StackPanel>
+
+                            <!-- TAB 2: ЗАХВАТ -->
+                            <StackPanel x:Name="CaptureTabPanel" Visibility="Collapsed">
+                                <TextBlock Text="Окно игры (Windows Graphics Capture)" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
                                 <DockPanel Margin="0,0,0,8">
                                     <Button DockPanel.Dock="Right" Content="↻" Style="{StaticResource Action}"
                                             Padding="9,5" Margin="6,0,0,0" Click="RefreshWindowList"
                                             ToolTip="Обновить список открытых окон"/>
                                     <ComboBox x:Name="TargetWindowCombo" Style="{StaticResource DarkCombo}"/>
                                 </DockPanel>
+
                                 <Button x:Name="CaptureToggleButton" Content="Начать захват окна"
                                         Style="{StaticResource Action}" HorizontalAlignment="Stretch"
                                         Click="ToggleWindowCapture" Margin="0,0,0,8"/>
                                 <ToggleButton x:Name="ScreenOverlayToggle" Content="Оверлей поверх экрана"
-                                              Style="{StaticResource ToggleAction}" Margin="0,0,0,8"
+                                              Style="{StaticResource ToggleAction}" Margin="0,0,0,14"
                                               Checked="ScreenOverlayChanged" Unchecked="ScreenOverlayChanged"
-                                              ToolTip="Закрепить прозрачную панель поверх окна или рабочего стола (клики проходят сквозь)"/>
-                                <CheckBox x:Name="HideOnFocusLossCheck" Content="Скрывать при потере фокуса"
-                                          IsChecked="True" Foreground="{StaticResource Muted}" FontSize="12"
-                                          Margin="0,0,0,5" Checked="SettingsToggleChanged" Unchecked="SettingsToggleChanged"/>
-                                <CheckBox x:Name="RussianPerksCheck" Content="Названия перков на русском"
-                                          IsChecked="True" Foreground="{StaticResource Muted}" FontSize="12"
-                                          Margin="0,0,0,5" Checked="PerkLanguageChanged" Unchecked="PerkLanguageChanged"/>
-                                <CheckBox x:Name="HighlightKeyPerksCheck" Content="Подсветка ключевых перков"
-                                          IsChecked="True" Foreground="{StaticResource Muted}" FontSize="12"
-                                          Margin="0,0,0,5" Checked="PerkLanguageChanged" Unchecked="PerkLanguageChanged"
-                                          ToolTip="Красная — антитуннель, жёлтая — усталость, зелёная — лечение/инфа"/>
-                                <CheckBox x:Name="MinimizeToTrayCheck" Content="Сворачивать в системный трей"
-                                          IsChecked="True" Foreground="{StaticResource Muted}" FontSize="12"
-                                          Margin="0,0,0,10" Checked="SettingsToggleChanged" Unchecked="SettingsToggleChanged"/>
+                                              ToolTip="Закрепить прозрачную панель поверх игры (клики проходят сквозь)"/>
 
-                                <TextBlock Text="Горячая клавиша показа/скрытия" Style="{StaticResource SectionLabel}" Margin="0,0,0,5"/>
-                                <ComboBox x:Name="HotKeyCombo" Style="{StaticResource DarkCombo}" Margin="0,0,0,5"
+                                <TextBlock Text="Поведение в игре" Style="{StaticResource SectionLabel}" Margin="0,0,0,7"/>
+                                <CheckBox x:Name="AutoAttachGameCheck" Content="Автоподключение к Dead by Daylight"
+                                          IsChecked="True" FontSize="12" Margin="0,0,0,7"
+                                          Checked="SettingsToggleChanged" Unchecked="SettingsToggleChanged"
+                                          ToolTip="Автоматически находит запущенную игру и включает захват"/>
+                                <CheckBox x:Name="HideOnFocusLossCheck" Content="Скрывать при потере фокуса"
+                                          IsChecked="True" FontSize="12" Margin="0,0,0,7"
+                                          Checked="SettingsToggleChanged" Unchecked="SettingsToggleChanged"/>
+                                <CheckBox x:Name="SoundOnUpdateCheck" Content="Тихий сигнал при обновлении перков"
+                                          IsChecked="False" FontSize="12" Margin="0,0,0,12"
+                                          Checked="SettingsToggleChanged" Unchecked="SettingsToggleChanged"/>
+
+                                <TextBlock Text="Автоскрытие оверлея после обновления" Style="{StaticResource SectionLabel}" Margin="0,0,0,5"/>
+                                <ComboBox x:Name="AutoHideCombo" Style="{StaticResource DarkCombo}" Margin="0,0,0,12"
+                                          SelectionChanged="AutoHideChanged"/>
+
+                                <TextBlock Text="Горячая клавиша показа / скрытия" Style="{StaticResource SectionLabel}" Margin="0,0,0,5"/>
+                                <ComboBox x:Name="HotKeyCombo" Style="{StaticResource DarkCombo}" Margin="0,0,0,4"
                                           SelectionChanged="HotKeyChanged"/>
                                 <TextBlock x:Name="HotKeyStatus" Text="" FontSize="11" Foreground="{StaticResource Muted}"
-                                           TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                           TextWrapping="Wrap" Margin="0,0,0,14"/>
 
-                                <TextBlock Text="Эталоны и папка PNG" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
-                                <Button x:Name="DownloadCatalogButton" Content="Скачать каталог (179 значков)"
-                                        Style="{StaticResource Action}" HorizontalAlignment="Stretch"
-                                        Click="DownloadCatalog" Margin="0,0,0,6"/>
-                                <Button x:Name="PickLayoutButton" Content="Указать эталон Match Details…"
-                                        Style="{StaticResource Action}" HorizontalAlignment="Stretch"
-                                        Click="PickLayoutReference" Margin="0,0,0,6"
-                                        ToolTip="Один ваш скриншот вкладки Match Details → Players (1080p / 1440p / 4K)"/>
-                                <Button x:Name="WatchFolderButton" Content="Следить за папкой PNG…"
-                                        Style="{StaticResource Action}" HorizontalAlignment="Stretch"
-                                        Click="ToggleWatchFolder" Margin="0,0,0,10"/>
+                                <TextBlock Text="Система и автозапуск" Style="{StaticResource SectionLabel}" Margin="0,0,0,7"/>
+                                <CheckBox x:Name="MinimizeToTrayCheck" Content="Сворачивать в системный трей"
+                                          IsChecked="True" FontSize="12" Margin="0,0,0,7"
+                                          Checked="SettingsToggleChanged" Unchecked="SettingsToggleChanged"/>
+                                <CheckBox x:Name="StartWithWindowsCheck" Content="Запускать с Windows (в трее)"
+                                          IsChecked="False" FontSize="12" Margin="0,0,0,2"
+                                          Checked="StartWithWindowsChanged" Unchecked="StartWithWindowsChanged"/>
+                            </StackPanel>
 
-                                <Border Background="#151617" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                                        CornerRadius="5" Padding="9,7">
+                            <!-- TAB 3: ЭТАЛОНЫ -->
+                            <StackPanel x:Name="AssetsTabPanel" Visibility="Collapsed">
+                                <TextBlock Text="Готовность распознавания" Style="{StaticResource SectionLabel}" Margin="0,0,0,7"/>
+                                <Border Background="#141516" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                        CornerRadius="6" Padding="11,9" Margin="0,0,0,12">
                                     <StackPanel>
-                                        <TextBlock x:Name="LiveStateLabel" Text="ДЕМО" FontSize="10" FontWeight="SemiBold"
-                                                   Foreground="{StaticResource Accent}" Margin="0,0,0,3"/>
-                                        <TextBlock x:Name="RecognitionStatus" Text="Четыре игрока и тестовые значки перков."
-                                                   TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}"/>
-                                        <TextBlock x:Name="WatchStatus" Text="" TextWrapping="Wrap" FontSize="11"
-                                                   Foreground="#8F8B84" Margin="0,4,0,0" Visibility="Collapsed"/>
+                                        <TextBlock x:Name="CatalogCheckText" Text="○ Каталог значков: проверка…" FontSize="12" Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="ReferenceCheckText" Text="○ Эталон Match Details: проверка…" FontSize="12"/>
                                     </StackPanel>
                                 </Border>
+
+                                <Button x:Name="DownloadCatalogButton" Content="Скачать / проверить каталог (179)"
+                                        Style="{StaticResource Action}" HorizontalAlignment="Stretch"
+                                        Click="DownloadCatalog" Margin="0,0,0,7"/>
+                                <Button x:Name="PickLayoutButton" Content="Указать эталон Match Details…"
+                                        Style="{StaticResource Action}" HorizontalAlignment="Stretch"
+                                        Click="PickLayoutReference" Margin="0,0,0,14"
+                                        ToolTip="Один ваш скриншот вкладки Match Details → Players (1080p / 1440p / 4K)"/>
+
+                                <TextBlock Text="Автономная работа с PNG" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
+                                <Button x:Name="WatchFolderButton" Content="Следить за папкой PNG…"
+                                        Style="{StaticResource Action}" HorizontalAlignment="Stretch"
+                                        Click="ToggleWatchFolder" Margin="0,0,0,6"/>
+                                <TextBlock x:Name="WatchStatus" Text="" TextWrapping="Wrap" FontSize="11"
+                                           Foreground="#8F8B84" Margin="0,0,0,14" Visibility="Collapsed"/>
+
+                                <TextBlock Text="Управление данными" Style="{StaticResource SectionLabel}" Margin="0,0,0,7"/>
+                                <UniformGrid Columns="3" Margin="0,0,0,0">
+                                    <Button x:Name="DemoButton" Content="Демо" Style="{StaticResource Action}" Click="RestoreDemo"
+                                            IsEnabled="False" Padding="6,7" Margin="0,0,4,0" ToolTip="Вернуть тестовые значки"/>
+                                    <Button x:Name="ClearButton" Content="Очистить" Style="{StaticResource Action}" Click="ClearMatch"
+                                            IsEnabled="False" Padding="6,7" Margin="2,0,2,0" ToolTip="Очистить перки прошлого матча"/>
+                                    <Button Content="Сброс" Style="{StaticResource Action}" Click="Reset"
+                                            Padding="6,7" Margin="4,0,0,0" ToolTip="Сбросить все настройки"/>
+                                </UniformGrid>
                             </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
+
+                        </Grid>
+                    </ScrollViewer>
+                </Grid>
             </Border>
-            <Grid Grid.Column="1" Margin="23,18,23,20">
+
+            <!-- Right Preview Area -->
+            <Grid Grid.Column="1" Margin="20,14,20,16">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="34"/>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <DockPanel>
+
+                <!-- First-Run Checklist Banner (hidden once Match Details reference is set) -->
+                <Border x:Name="SetupBanner" Grid.Row="0" Background="#241F19" BorderBrush="#7A5D3B"
+                        BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,12" Visibility="Collapsed">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Выбрать эталон…" Style="{StaticResource Action}"
+                                Padding="10,5" FontSize="12" Click="PickLayoutReference" Margin="12,0,0,0"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Быстрая настройка: остался 1 шаг" FontWeight="SemiBold"
+                                       FontSize="12.5" Foreground="{StaticResource Accent}"/>
+                            <TextBlock x:Name="SetupBannerDetail"
+                                       Text="Укажите один чистый скриншот вкладки Match Details → Players (1080p / 1440p / 4K)."
+                                       FontSize="11.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <DockPanel Grid.Row="1">
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                         <Button x:Name="RecognizeButton" Content="Распознать" Style="{StaticResource Action}"
                                 Click="RecognizeCurrentFrame" IsEnabled="False" Margin="0,0,6,0"
@@ -278,16 +432,17 @@
                         <Button Content="Открыть кадр…" Style="{StaticResource Action}" Click="OpenFrame"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal">
-                        <RadioButton x:Name="Dark" Content="Тёмный" MinWidth="76" GroupName="Scene" IsChecked="True"
+                        <RadioButton x:Name="Dark" Content="Тёмный" MinWidth="74" GroupName="Scene" IsChecked="True"
                                      Style="{StaticResource Option}" Checked="PreviewChanged"/>
-                        <RadioButton x:Name="Light" Content="Светлый" MinWidth="76" GroupName="Scene" Margin="5,0,0,0"
+                        <RadioButton x:Name="Light" Content="Светлый" MinWidth="74" GroupName="Scene" Margin="5,0,0,0"
                                      Style="{StaticResource Option}" Checked="PreviewChanged"/>
                         <RadioButton x:Name="Screenshot" Content="Кадр" MinWidth="64" GroupName="Scene"
                                      Margin="5,0,0,0" IsEnabled="False" Style="{StaticResource Option}" Checked="PreviewChanged"/>
                     </StackPanel>
                 </DockPanel>
-                <Border Grid.Row="1" Margin="0,12,0,0" Background="#111213"
-                        BorderBrush="{StaticResource Line}" BorderThickness="1">
+
+                <Border Grid.Row="2" Margin="0,10,0,0" Background="#111213"
+                        BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="4">
                     <Grid x:Name="Scene" ClipToBounds="True" Background="{StaticResource DarkScene}" SizeChanged="PreviewChanged">
                         <Grid x:Name="TestBackdrop" IsHitTestVisible="False">
                             <Grid.Background>
@@ -306,9 +461,27 @@
                         <Image x:Name="FrameImage" Stretch="Uniform" Visibility="Collapsed"/>
                     </Grid>
                 </Border>
-                <TextBlock x:Name="SceneCaption" Grid.Row="2" Margin="0,9,0,0" Foreground="{StaticResource Muted}"
+
+                <TextBlock x:Name="SceneCaption" Grid.Row="3" Margin="0,8,0,0" Foreground="{StaticResource Muted}"
                            FontSize="12" TextTrimming="CharacterEllipsis"/>
             </Grid>
         </Grid>
+
+        <!-- Always-visible Bottom Status Bar -->
+        <Border Grid.Row="2" Background="#121314" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="18,0">
+            <DockPanel VerticalAlignment="Center">
+                <TextBlock x:Name="AssetsBadge" DockPanel.Dock="Right" Text="Каталог: …"
+                           FontSize="11.5" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,0,0,0"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{StaticResource Accent}"
+                             VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock x:Name="LiveStateLabel" Text="ДЕМО" FontSize="11" FontWeight="SemiBold"
+                               Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock x:Name="RecognitionStatus" Text="Четыре игрока и тестовые значки перков."
+                               FontSize="11.5" Foreground="{StaticResource Muted}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
     </Grid>
 </Window>
