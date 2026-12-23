@@ -16,8 +16,9 @@ internal static class StartupRegistry
             using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
             return key?.GetValue(ValueName) is string s && !string.IsNullOrWhiteSpace(s);
         }
-        catch
+        catch (Exception ex)
         {
+            AppLogger.LogOnce("startup-registry-read", "Не удалось прочитать ключ автозапуска в реестре.", ex);
             return false;
         }
     }
@@ -60,18 +61,39 @@ internal static class StartupRegistry
 
 internal static class SoftChime
 {
+    private static readonly object Sync = new();
     private static readonly byte[] WavBytes = BuildSoftChimeWav();
+    private static MemoryStream? sharedStream;
+    private static SoundPlayer? sharedPlayer;
 
     public static void Play()
     {
         try
         {
-            using MemoryStream ms = new(WavBytes, writable: false);
-            using SoundPlayer player = new(ms);
-            player.Play();
+            lock (Sync)
+            {
+                if (sharedPlayer is null)
+                {
+                    sharedStream = new MemoryStream(WavBytes, writable: false);
+                    sharedPlayer = new SoundPlayer(sharedStream);
+                    sharedPlayer.Load();
+                }
+                sharedPlayer.Play();
+            }
         }
-        catch
+        catch (Exception ex)
         {
+            AppLogger.LogOnce("soft-chime-play", "Не удалось воспроизвести звуковой сигнал SoftChime.", ex);
+        }
+    }
+
+    internal static bool PlaySelfCheck(out bool isLoaded)
+    {
+        Play();
+        lock (Sync)
+        {
+            isLoaded = sharedPlayer?.IsLoadCompleted == true && sharedStream is not null && sharedStream.CanRead;
+            return isLoaded;
         }
     }
 

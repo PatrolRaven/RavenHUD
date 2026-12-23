@@ -1,6 +1,8 @@
+using System.Collections.Frozen;
 using System.Diagnostics;
 using System.IO;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -11,8 +13,16 @@ namespace RavenHud;
 
 internal sealed class NativeRecognizer
 {
+    internal readonly record struct ViewportRect(int X, int Y, int Width, int Height);
+
     private const int GlyphSize = 48;
     private const int GlyphLen = GlyphSize * GlyphSize;
+    private const uint VectorCacheMagic = 0x43564852; // "RHVC"
+    private const int VectorCacheVersion = 1;
+    private const int HeaderSearchDx = 100;
+    private const int HeaderSearchDy = 70;
+    private const int MarkerSearchDx = 82;
+    private const int MarkerSearchDy = 62;
     private static readonly float[] DiamondMask = BuildDiamondMask();
     private static readonly float[] GaussKernel3 = BuildGauss3(0.5f);
     private static readonly (int dy, int dx)[] SlotShifts =
@@ -37,13 +47,34 @@ internal sealed class NativeRecognizer
     private ColorPatch? auricTemplate;
     private PerkEntry[] perks = [];
 
-    private readonly Dictionary<string, string> iconByTemplateId = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> iconByName = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> russianByEnglish = new(StringComparer.OrdinalIgnoreCase);
+    private sealed record IconIndexSnapshot(
+        string? AssetsDir,
+        FrozenDictionary<string, string> ByTemplateId,
+        FrozenDictionary<string, string> ByName)
+    {
+        public static readonly IconIndexSnapshot Empty = new(
+            null,
+            FrozenDictionary<string, string>.Empty,
+            FrozenDictionary<string, string>.Empty);
+    }
+
+    private IconIndexSnapshot iconIndex = IconIndexSnapshot.Empty;
+    private FrozenDictionary<string, string> russianByEnglish = FrozenDictionary<string, string>.Empty;
     private readonly object sync = new();
+    private readonly object iconSync = new();
+    private readonly object ruSync = new();
 
     private string? loadedAssetsDir;
-    private bool russianNamesLoaded;
+    private int russianNamesLoaded;
+
+    private float[] headerRoiGray = [];
+    private float[] markerRoiGray = [];
+    private float[] gearRoiGray = [];
+    private byte[] auricRoiBgra = [];
+    private int[] sampleX0 = [];
+    private int[] sampleX1 = [];
+    private float[] sampleFx = [];
+    private float[] sampleIx = [];
 
     public bool IsLoaded => survivorMarker is not null && perks.Length > 0;
     public int LoadedCatalogCount => perks.Length;
@@ -90,6 +121,7 @@ internal sealed class NativeRecognizer
             survivorMarker = null;
             perks = [];
         }
+        Volatile.Write(ref iconIndex, IconIndexSnapshot.Empty);
     }
 
     public string TranslatePerkName(string englishName, bool useRussian)
@@ -97,7 +129,8 @@ internal sealed class NativeRecognizer
         if (!useRussian || string.IsNullOrWhiteSpace(englishName))
             return englishName;
         EnsureRussianNamesLoaded();
-        return russianByEnglish.TryGetValue(englishName, out string? ru) ? ru : englishName;
+        FrozenDictionary<string, string> map = Volatile.Read(ref russianByEnglish);
+        return map.TryGetValue(englishName, out string? ru) ? ru : englishName;
     }
 
     public string? ResolveLocalIconPath(PerkSlot slot, string? assetsDir)
@@ -105,16 +138,20 @@ internal sealed class NativeRecognizer
         if (string.IsNullOrWhiteSpace(assetsDir) || !Directory.Exists(assetsDir))
             return null;
 
-        if (!string.Equals(loadedAssetsDir, assetsDir, StringComparison.OrdinalIgnoreCase))
+        IconIndexSnapshot snap = Volatile.Read(ref iconIndex);
+        if (!string.Equals(snap.AssetsDir, assetsDir, StringComparison.OrdinalIgnoreCase))
+        {
             EnsureCatalogIconIndexOnly(assetsDir);
+            snap = Volatile.Read(ref iconIndex);
+        }
 
-        if (!string.IsNullOrWhiteSpace(slot.TemplateId) && iconByTemplateId.TryGetValue(slot.TemplateId, out string? byId))
+        if (!string.IsNullOrWhiteSpace(slot.TemplateId) && snap.ByTemplateId.TryGetValue(slot.TemplateId, out string? byId))
             return byId;
-        if (!string.IsNullOrWhiteSpace(slot.Name) && iconByName.TryGetValue(slot.Name, out string? byName))
+        if (!string.IsNullOrWhiteSpace(slot.Name) && snap.ByName.TryGetValue(slot.Name, out string? byName))
             return byName;
         foreach (string candidate in slot.CandidateNames)
         {
-            if (iconByName.TryGetValue(candidate, out string? byCandidate))
+            if (snap.ByName.TryGetValue(candidate, out string? byCandidate))
                 return byCandidate;
         }
         return null;
@@ -164,7 +201,7 @@ internal sealed class NativeRecognizer
         try
         {
             (byte[] bgra, int width, int height) = LoadImageBgra(imagePath);
-            return RecognizeBgraInternal(bgra, width, height, Path.GetFileName(imagePath), sw);
+            return RecognizeBgraInternal(bgra, width, height, Path.GetFileName(imagePath), sw, checkLobbyReset: true);
         }
         catch (Exception ex)
         {
@@ -172,61 +209,114 @@ internal sealed class NativeRecognizer
         }
     }
 
-    public RecognitionOutcome RecognizeBgra(byte[] bgra, int width, int height, string? preferredAssetsDir, string sourceLabel = "WGC")
+    public RecognitionOutcome RecognizeBgra(byte[] bgra, int width, int height, string? preferredAssetsDir, string sourceLabel = "WGC", bool checkLobbyReset = false)
     {
         Stopwatch sw = Stopwatch.StartNew();
         (bool ok, string msg) = EnsureLoaded(preferredAssetsDir);
         if (!ok)
             return new RecognitionOutcome(false, false, ScreenKind.Unknown, msg, null, sw.ElapsedMilliseconds, msg);
 
-        return RecognizeBgraInternal(bgra, width, height, sourceLabel, sw);
+        return RecognizeBgraInternal(bgra, width, height, sourceLabel, sw, checkLobbyReset);
     }
 
-    private RecognitionOutcome RecognizeBgraInternal(byte[] bgra, int width, int height, string label, Stopwatch sw)
+    internal static ViewportRect? ComputeActive16By9Viewport(int srcW, int srcH)
+    {
+        if (srcW <= 0 || srcH <= 0)
+            return null;
+
+        double aspect = (double)srcW / srcH;
+        if (aspect is >= 1.68 and <= 1.85)
+            return srcH is >= 700 and <= 2400 ? new ViewportRect(0, 0, srcW, srcH) : null;
+
+        if (aspect is > 1.85 and <= 2.60)
+        {
+            if (srcH is < 700 or > 2400)
+                return null;
+            int activeW = Math.Min(srcW, (int)Math.Round(srcH * 16.0 / 9.0));
+            int cropX = (srcW - activeW) / 2;
+            return new ViewportRect(cropX, 0, activeW, srcH);
+        }
+
+        if (aspect is >= 1.45 and < 1.68)
+        {
+            if (srcW < 1200 || srcH > 2600)
+                return null;
+            int activeH = Math.Min(srcH, (int)Math.Round(srcW * 9.0 / 16.0));
+            int cropY = (srcH - activeH) / 2;
+            return new ViewportRect(0, cropY, srcW, activeH);
+        }
+
+        return null;
+    }
+
+    private RecognitionOutcome RecognizeBgraInternal(byte[] srcBgra, int srcW, int srcH, string label, Stopwatch sw, bool checkLobbyReset)
     {
         lock (sync)
         {
-            if (survivorMarker is null || perks.Length == 0)
+            if (survivorMarker is null || perks.Length == 0 || headers.Length == 0)
                 return new RecognitionOutcome(false, false, ScreenKind.Unknown, "Распознаватель не загружен.", null, sw.ElapsedMilliseconds);
 
-            // Auto-normalize 16:9 resolutions (e.g. 1080p, 4K) to native 2560x1440 profile geometry!
-            if (Math.Abs(width - refWidth) > 140 || Math.Abs(height - refHeight) > 140)
+            // Auto-normalize 16:9, 16:10 (letterbox), and 21:9 ultrawide (pillarbox) to the active 16:9 viewport.
+            ViewportRect? activeViewport = ComputeActive16By9Viewport(srcW, srcH);
+            if (activeViewport is null)
             {
-                double aspect = (double)width / Math.Max(1, height);
-                if (aspect is >= 1.68 and <= 1.85 && height is >= 700 and <= 2400)
-                {
-                    bgra = ResizeBgraBilinear(bgra, width, height, 2560, 1440);
-                    width = 2560;
-                    height = 1440;
-                }
-                else
-                {
-                    sw.Stop();
-                    return new RecognitionOutcome(true, false, ScreenKind.Unknown,
-                        $"{label} · неподдерживаемая геометрия ({width}×{height})", null, sw.ElapsedMilliseconds);
-                }
+                sw.Stop();
+                return new RecognitionOutcome(true, false, ScreenKind.Unknown,
+                    $"{label} · неподдерживаемая геометрия ({srcW}×{srcH})", null, sw.ElapsedMilliseconds);
             }
 
-            float[] gray = ConvertBgraToGray(bgra, width, height);
+            ViewportRect vp = activeViewport.Value;
+            bool needsCrop = vp.X != 0 || vp.Y != 0 || vp.Width != srcW || vp.Height != srcH;
+            bool needsResize = Math.Abs(vp.Width - refWidth) > 140 || Math.Abs(vp.Height - refHeight) > 140;
+            int normW = needsResize ? 2560 : vp.Width;
+            int normH = needsResize ? 1440 : vp.Height;
 
-            (int x, int y, float score)[] hits = new (int, int, float)[headers.Length];
+            // Stage A: compute minimal bounding box covering all header search windows (~693x165 px) and convert only that ROI.
+            int hMinX = normW, hMinY = normH, hMaxX = 0, hMaxY = 0;
             for (int i = 0; i < headers.Length; i++)
-                hits[i] = AnchorGray(gray, width, height, headers[i], headers[i].ExpectedX, headers[i].ExpectedY, 100, 70);
+            {
+                TemplatePatch tpl = headers[i];
+                int left = Math.Max(0, tpl.ExpectedX - HeaderSearchDx);
+                int top = Math.Max(0, tpl.ExpectedY - HeaderSearchDy);
+                int right = Math.Min(normW, Math.Min(normW - tpl.Width, tpl.ExpectedX + HeaderSearchDx) + tpl.Width);
+                int bottom = Math.Min(normH, Math.Min(normH - tpl.Height, tpl.ExpectedY + HeaderSearchDy) + tpl.Height);
+                if (left < hMinX) hMinX = left;
+                if (top < hMinY) hMinY = top;
+                if (right > hMaxX) hMaxX = right;
+                if (bottom > hMaxY) hMaxY = bottom;
+            }
 
-            bool headersOk = hits.All(h => h.score >= 0.76f);
+            int hRoiW = Math.Max(0, hMaxX - hMinX);
+            int hRoiH = Math.Max(0, hMaxY - hMinY);
+            bool headersOk = hRoiW > 0 && hRoiH > 0;
+            (int x, int y, float score)[] hits = new (int, int, float)[headers.Length];
             if (headersOk)
             {
-                int minDx = hits.Select((h, i) => h.x - headers[i].ExpectedX).Min();
-                int maxDx = hits.Select((h, i) => h.x - headers[i].ExpectedX).Max();
-                int minDy = hits.Select((h, i) => h.y - headers[i].ExpectedY).Min();
-                int maxDy = hits.Select((h, i) => h.y - headers[i].ExpectedY).Max();
-                if (maxDx - minDx > 3 || maxDy - minDy > 3)
-                    headersOk = false;
+                ExtractGrayRoi(srcBgra, srcW, vp, normW, normH, needsResize, hMinX, hMinY, hRoiW, hRoiH, ref headerRoiGray);
+                for (int i = 0; i < headers.Length; i++)
+                {
+                    (int hx, int hy, float hs) = AnchorGray(
+                        headerRoiGray, hRoiW, hRoiH, headers[i],
+                        headers[i].ExpectedX - hMinX, headers[i].ExpectedY - hMinY,
+                        HeaderSearchDx, HeaderSearchDy);
+                    hits[i] = (hx + hMinX, hy + hMinY, hs);
+                }
+
+                headersOk = hits.All(h => h.score >= 0.76f);
+                if (headersOk)
+                {
+                    int minDx = hits.Select((h, i) => h.x - headers[i].ExpectedX).Min();
+                    int maxDx = hits.Select((h, i) => h.x - headers[i].ExpectedX).Max();
+                    int minDy = hits.Select((h, i) => h.y - headers[i].ExpectedY).Min();
+                    int maxDy = hits.Select((h, i) => h.y - headers[i].ExpectedY).Max();
+                    if (maxDx - minDx > 3 || maxDy - minDy > 3)
+                        headersOk = false;
+                }
             }
 
             if (!headersOk)
             {
-                ScreenKind screen = DetectResetScreen(bgra, gray, width, height);
+                ScreenKind screen = DetectResetScreen(srcBgra, srcW, srcH, vp, normW, normH, needsResize, checkLobbyReset);
                 sw.Stop();
                 string msg = screen switch
                 {
@@ -237,17 +327,46 @@ internal sealed class NativeRecognizer
                 return new RecognitionOutcome(true, false, screen, msg, null, sw.ElapsedMilliseconds);
             }
 
+            // Stage B: search survivor row markers using only the compact vertical marker ROI.
             bool strictHeaders = hits.All(h => h.score >= 0.86f);
-            List<(int rowIndex, int x, int y, float score, int dx, int dy)> foundRows = [];
+            int offsetX = (normW - refWidth) / 2;
+            int offsetY = (normH - refHeight) / 2;
+            int mMinX = normW, mMinY = normH, mMaxX = 0, mMaxY = 0;
             for (int i = 0; i < rowOrigins.Length; i++)
             {
-                int rx = rowOrigins[i].x;
-                int ry = rowOrigins[i].y;
-                int expectedX = rx + (width - refWidth) / 2;
-                int expectedY = ry + (height - refHeight) / 2;
-                (int px, int py, float sc) = AnchorGray(gray, width, height, survivorMarker, expectedX, expectedY, 82, 62);
-                if (sc >= 0.80f)
-                    foundRows.Add((i + 1, px, py, sc, px - rx, py - ry));
+                int expX = rowOrigins[i].x + offsetX;
+                int expY = rowOrigins[i].y + offsetY;
+                int left = Math.Max(0, expX - MarkerSearchDx);
+                int top = Math.Max(0, expY - MarkerSearchDy);
+                int right = Math.Min(normW, Math.Min(normW - survivorMarker.Width, expX + MarkerSearchDx) + survivorMarker.Width);
+                int bottom = Math.Min(normH, Math.Min(normH - survivorMarker.Height, expY + MarkerSearchDy) + survivorMarker.Height);
+                if (left < mMinX) mMinX = left;
+                if (top < mMinY) mMinY = top;
+                if (right > mMaxX) mMaxX = right;
+                if (bottom > mMaxY) mMaxY = bottom;
+            }
+
+            int mRoiW = Math.Max(0, mMaxX - mMinX);
+            int mRoiH = Math.Max(0, mMaxY - mMinY);
+            List<(int rowIndex, int x, int y, float score, int dx, int dy)> foundRows = [];
+            if (mRoiW > 0 && mRoiH > 0)
+            {
+                ExtractGrayRoi(srcBgra, srcW, vp, normW, normH, needsResize, mMinX, mMinY, mRoiW, mRoiH, ref markerRoiGray);
+                for (int i = 0; i < rowOrigins.Length; i++)
+                {
+                    int rx = rowOrigins[i].x;
+                    int ry = rowOrigins[i].y;
+                    int expectedX = rx + offsetX;
+                    int expectedY = ry + offsetY;
+                    (int px, int py, float sc) = AnchorGray(
+                        markerRoiGray, mRoiW, mRoiH, survivorMarker,
+                        expectedX - mMinX, expectedY - mMinY,
+                        MarkerSearchDx, MarkerSearchDy);
+                    px += mMinX;
+                    py += mMinY;
+                    if (sc >= 0.80f)
+                        foundRows.Add((i + 1, px, py, sc, px - rx, py - ry));
+                }
             }
 
             if (foundRows.Count == 0)
@@ -280,6 +399,25 @@ internal sealed class NativeRecognizer
                     $"{label} · Match Details (слабый маркер)", null, sw.ElapsedMilliseconds);
             }
 
+            // Only now normalize the active 16:9 viewport (for ClassifySlot and safe async OCR NormalizedFrameData).
+            byte[] workBgra;
+            byte[]? safeFrame;
+            if (needsResize)
+            {
+                workBgra = ResizeBgraBilinear(srcBgra, srcW, vp, normW, normH);
+                safeFrame = workBgra;
+            }
+            else if (needsCrop)
+            {
+                workBgra = CropBgra(srcBgra, srcW, vp);
+                safeFrame = workBgra;
+            }
+            else
+            {
+                workBgra = srcBgra;
+                safeFrame = null;
+            }
+
             Dictionary<int, (int rowIndex, int x, int y, float score, int dx, int dy)> matched =
                 foundRows.Where(r => Agrees(origin, r)).ToDictionary(r => r.rowIndex);
 
@@ -296,7 +434,7 @@ internal sealed class NativeRecognizer
                 bool inferred = !matched.TryGetValue(rowNum, out var hit);
                 int rx = inferred ? rowOrigins[i].x + origin.dx : hit.x;
                 int ry = inferred ? rowOrigins[i].y + origin.dy : hit.y;
-                if (rx < 0 || ry < 0 || rx >= width || ry >= height)
+                if (rx < 0 || ry < 0 || rx >= normW || ry >= normH)
                     continue;
 
                 PerkSlot[] slots = new PerkSlot[slotOffsets.Length];
@@ -305,7 +443,7 @@ internal sealed class NativeRecognizer
                     totalSlots++;
                     int cx = rx + slotOffsets[s].dx;
                     int cy = ry + slotOffsets[s].dy;
-                    PerkSlot slot = ClassifySlot(bgra, width, height, cx, cy);
+                    PerkSlot slot = ClassifySlot(workBgra, normW, normH, cx, cy);
                     slots[s] = slot;
                     if (slot.State == PerkSlotState.Perk) namedCount++;
                     else if (slot.State == PerkSlotState.Candidate) candidateCount++;
@@ -335,8 +473,15 @@ internal sealed class NativeRecognizer
                 ? $"Низкая уверенность ({details}, {sw.ElapsedMilliseconds} мс)"
                 : $"Обновлено {now:HH:mm:ss} · {details} ({sw.ElapsedMilliseconds} мс)";
 
+            // Guarantee the buffer passed to async OCR cannot be overwritten by a future WGC ping-pong capture.
+            if (safeFrame is null)
+            {
+                safeFrame = new byte[checked(normW * normH * 4)];
+                Buffer.BlockCopy(srcBgra, 0, safeFrame, 0, safeFrame.Length);
+            }
+
             TeamSnapshot snapshot = new(false, stateKind, badge, status, playerRows.ToArray(), now);
-            NormalizedFrameData normalizedFrame = new(bgra, width, height, rowAnchors.ToArray());
+            NormalizedFrameData normalizedFrame = new(safeFrame, normW, normH, rowAnchors.ToArray());
             return new RecognitionOutcome(true, true, ScreenKind.MatchDetails, status, snapshot, sw.ElapsedMilliseconds, NormalizedFrame: normalizedFrame);
         }
     }
@@ -352,7 +497,11 @@ internal sealed class NativeRecognizer
         float[] ink = ExtractGlyphFromBgraPatch(bgra, width, x0, y0, size, size, premultiplyAlpha: false);
         float inkSum = SimdSum(ink);
         if (inkSum < 24f)
+        {
+            if (IsConfidentlyEmptySlot(bgra, width, x0, y0, size))
+                return new PerkSlot(PerkSlotState.Empty, null, [], null, 1.0);
             return new PerkSlot(PerkSlotState.Unknown, null, [], null, 0);
+        }
 
         float norm = MathF.Sqrt(SimdSumOfSquares(ink));
         if (norm <= 1e-6f)
@@ -408,39 +557,123 @@ internal sealed class NativeRecognizer
         return new PerkSlot(PerkSlotState.Unknown, null, [], best.Id, Math.Round(score, 3));
     }
 
-    private ScreenKind DetectResetScreen(byte[] bgra, float[] gray, int width, int height)
+    private static bool IsConfidentlyEmptySlot(byte[] bgra, int width, int x0, int y0, int size)
     {
-        int topEnd = (int)(height * 0.65);
-        int darkAll = 0;
-        int darkTop = 0;
-        int topPixels = topEnd * width;
-        for (int i = 0; i < gray.Length; i++)
+        float half = size * 0.5f;
+        float innerLimit = size * 0.34f;
+        float outerMin = size * 0.48f;
+
+        float innerSum = 0f, innerSumSq = 0f, innerMax = 0f;
+        int innerCount = 0, innerBright = 0;
+        float outerSum = 0f;
+        int outerCount = 0;
+
+        for (int dy = 0; dy < size; dy++)
         {
-            if (gray[i] < 18f)
+            float ay = MathF.Abs((dy + 0.5f) - half);
+            int rowOff = (y0 + dy) * width * 4;
+            for (int dx = 0; dx < size; dx++)
             {
-                darkAll++;
-                if (i < topPixels) darkTop++;
+                float ax = MathF.Abs((dx + 0.5f) - half);
+                float manhattan = ax + ay;
+                int p = rowOff + (x0 + dx) * 4;
+                float lum = (29 * bgra[p] + 150 * bgra[p + 1] + 77 * bgra[p + 2]) * (1f / 256f);
+
+                if (manhattan < innerLimit)
+                {
+                    innerSum += lum;
+                    innerSumSq += lum * lum;
+                    innerCount++;
+                    if (lum > innerMax) innerMax = lum;
+                    if (lum >= 135f) innerBright++;
+                }
+                else if (manhattan >= outerMin)
+                {
+                    outerSum += lum;
+                    outerCount++;
+                }
             }
         }
-        if ((double)darkTop / Math.Max(1, topPixels) >= 0.92 && (double)darkAll / Math.Max(1, gray.Length) >= 0.88)
+
+        if (innerCount < 64 || outerCount < 32)
+            return false;
+        if (innerBright > 0 || innerMax > 125f)
+            return false;
+
+        float innerMean = innerSum / innerCount;
+        float innerVar = MathF.Max(0f, innerSumSq / innerCount - innerMean * innerMean);
+        float innerStd = MathF.Sqrt(innerVar);
+        float outerMean = outerSum / outerCount;
+
+        // Real empty diamonds show uniform translucent blue-gray fog (mean ~65-81, std ~2-6),
+        // whereas opaque dark tooltip boxes sit near black (mean ~14-20, std ~13+).
+        return innerStd <= 7.0f
+            && innerMean is >= 30f and <= 118f
+            && outerMean is >= 28f and <= 125f
+            && MathF.Abs(outerMean - innerMean) <= 20f;
+    }
+
+    private ScreenKind DetectResetScreen(byte[] srcBgra, int srcW, int srcH, ViewportRect vp, int normW, int normH, bool needsResize, bool checkLobbyReset)
+    {
+        const int step = 16;
+        int topEnd = (int)(srcH * 0.65);
+        int totalAll = 0;
+        int darkAll = 0;
+        int totalTop = 0;
+        int darkTop = 0;
+        for (int y = 0; y < srcH; y += step)
+        {
+            bool inTop = y < topEnd;
+            int rowOff = y * srcW * 4;
+            for (int x = 0; x < srcW; x += step)
+            {
+                int p = rowOff + x * 4;
+                int lum = (29 * srcBgra[p] + 150 * srcBgra[p + 1] + 77 * srcBgra[p + 2] + 128) >> 8;
+                totalAll++;
+                if (inTop) totalTop++;
+                if (lum < 18)
+                {
+                    darkAll++;
+                    if (inTop) darkTop++;
+                }
+            }
+        }
+        if (totalTop > 0 && totalAll > 0
+            && (double)darkTop / totalTop >= 0.92
+            && (double)darkAll / totalAll >= 0.88)
             return ScreenKind.Loading;
+
+        if (!checkLobbyReset)
+            return ScreenKind.Gameplay;
 
         if (gearTemplate is not null)
         {
-            int y0 = (int)(height * 0.88);
-            int x0 = (int)(width * 0.05);
-            int x1 = (int)(width * 0.45);
-            float sc = MatchTemplateRegionGray(gray, width, height, gearTemplate, x0, y0, x1 - x0, height - y0);
-            if (sc >= 0.75f)
-                return ScreenKind.LobbyOrSummary;
+            int y0 = (int)(normH * 0.88);
+            int x0 = (int)(normW * 0.05);
+            int x1 = (int)(normW * 0.45);
+            int rw = x1 - x0;
+            int rh = normH - y0;
+            if (rw >= gearTemplate.Width && rh >= gearTemplate.Height)
+            {
+                ExtractGrayRoi(srcBgra, srcW, vp, normW, normH, needsResize, x0, y0, rw, rh, ref gearRoiGray);
+                float sc = MatchTemplateRegionGray(gearRoiGray, rw, rh, gearTemplate, 0, 0, rw, rh);
+                if (sc >= 0.75f)
+                    return ScreenKind.LobbyOrSummary;
+            }
         }
         if (auricTemplate is not null)
         {
-            int y1 = (int)(height * 0.14);
-            int x0 = (int)(width * 0.60);
-            float sc = MatchTemplateRegionColor(bgra, width, height, auricTemplate, x0, 0, width - x0, y1);
-            if (sc >= 0.70f)
-                return ScreenKind.LobbyOrSummary;
+            int y1 = (int)(normH * 0.14);
+            int x0 = (int)(normW * 0.60);
+            int rw = normW - x0;
+            int rh = y1;
+            if (rw >= auricTemplate.Width && rh >= auricTemplate.Height)
+            {
+                ExtractBgraRoi(srcBgra, srcW, vp, normW, normH, needsResize, x0, 0, rw, rh, ref auricRoiBgra);
+                float sc = MatchTemplateRegionColor(auricRoiBgra, rw, rh, auricTemplate, 0, 0, rw, rh);
+                if (sc >= 0.70f)
+                    return ScreenKind.LobbyOrSummary;
+            }
         }
         return ScreenKind.Gameplay;
     }
@@ -475,16 +708,24 @@ internal sealed class NativeRecognizer
         }
         else
         {
-            double aspect = (double)lw / Math.Max(1, lh);
-            if (aspect is >= 1.68 and <= 1.85 && lh is >= 700 and <= 2400)
+            ViewportRect? vp = ComputeActive16By9Viewport(lw, lh);
+            if (vp is null)
+                throw new InvalidOperationException($"Эталонный скриншот match-details.png должен иметь соотношение 16:9, 16:10 или 21:9 (например 2560×1440, 1920×1080, 2560×1600, 3440×1440), получено {lw}×{lh}.");
+
+            ViewportRect active = vp.Value;
+            bool needsCrop = active.X != 0 || active.Y != 0 || active.Width != lw || active.Height != lh;
+            if (active.Width == 2560 && active.Height == 1440)
             {
-                layoutBgra = ResizeBgraBilinear(layoutBgra, lw, lh, 2560, 1440);
+                if (needsCrop)
+                    layoutBgra = CropBgra(layoutBgra, lw, active);
                 lw = 2560; lh = 1440;
                 lx = 20; ly = 0;
             }
             else
             {
-                throw new InvalidOperationException($"Эталонный скриншот match-details.png должен иметь соотношение 16:9 (например 2560×1440 или 1920×1080), получено {lw}×{lh}.");
+                layoutBgra = ResizeBgraBilinear(layoutBgra, lw, active, 2560, 1440);
+                lw = 2560; lh = 1440;
+                lx = 20; ly = 0;
             }
         }
 
@@ -522,12 +763,15 @@ internal sealed class NativeRecognizer
                     auricTemplate = BuildColorTemplate(lobBgra, lobW, 1874 + dx, 65, 36, 36);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLogger.Warn($"Не удалось загрузить необязательный шаблон lobby.png ({lobbyPath}).", ex);
+            }
         }
 
         List<PerkEntry> loadedPerks = [];
-        iconByTemplateId.Clear();
-        iconByName.Clear();
+        Dictionary<string, string> localByTemplateId = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> localByName = new(StringComparer.OrdinalIgnoreCase);
 
         // Load optional extra templates from profile if their source PNGs exist
         Dictionary<string, (byte[] bgra, int w, int h)> extraSources = new(StringComparer.OrdinalIgnoreCase);
@@ -554,13 +798,18 @@ internal sealed class NativeRecognizer
                 unit));
         }
 
-        // Load full 179-icon catalog
+        // Load full 179-icon catalog (using binary UnitVector cache when catalog JSON + file metadata match)
         string catalogPath = Path.Combine(recDir, p.GetProperty("catalog").GetString()!);
         string catalogDir = Path.Combine(assetsDir, "catalog");
         if (!Directory.Exists(catalogDir))
             throw new DirectoryNotFoundException("Каталог иконок (179 шт.) ещё не загружен. Нажми «Скачать каталог иконок».");
 
-        using JsonDocument catDoc = JsonDocument.Parse(File.ReadAllText(catalogPath, Encoding.UTF8));
+        byte[] catalogJsonBytes = File.ReadAllBytes(catalogPath);
+        string catalogJsonSha = Convert.ToHexString(SHA256.HashData(catalogJsonBytes)).ToLowerInvariant();
+        string fullCatalogDir = Path.GetFullPath(catalogDir);
+        using JsonDocument catDoc = JsonDocument.Parse(catalogJsonBytes);
+
+        List<CatalogItemMeta> catalogMeta = [];
         foreach (JsonElement item in catDoc.RootElement.GetProperty("perks").EnumerateArray())
         {
             string id = item.GetProperty("id").GetString()!;
@@ -571,76 +820,245 @@ internal sealed class NativeRecognizer
                 ? cEl.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray()
                 : [];
 
-            string imgPath = Path.Combine(catalogDir, image);
+            string imgPath = Path.Combine(fullCatalogDir, image);
             if (!File.Exists(imgPath))
                 throw new FileNotFoundException($"Не найден значок каталога: {image}. Нажми «Скачать каталог иконок».");
 
-            byte[] rawBytes = File.ReadAllBytes(imgPath);
-            string actualHash = Convert.ToHexString(SHA256.HashData(rawBytes)).ToLowerInvariant();
-            if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"Контрольная сумма SHA-256 не совпала для {image}.");
-
-            (byte[] bgra, int cw, int ch) = DecodeBgraBytes(rawBytes);
-            float[] glyph = ExtractGlyphFromBgraPatch(bgra, cw, 0, 0, cw, ch, premultiplyAlpha: true);
-            loadedPerks.Add(new PerkEntry(id, name, cands, NormalizeUnit(glyph)));
-
-            iconByTemplateId[id] = imgPath;
-            if (!string.IsNullOrWhiteSpace(name)) iconByName[name] = imgPath;
-            foreach (string c in cands) iconByName[c] = imgPath;
+            FileInfo fi = new(imgPath);
+            catalogMeta.Add(new CatalogItemMeta(id, name, cands, image, expectedHash, imgPath, fi.Length, fi.LastWriteTimeUtc.Ticks));
         }
 
+        List<PerkEntry>? cachedEntries = TryLoadCatalogVectorCache(catalogJsonSha, fullCatalogDir, catalogMeta);
+        if (cachedEntries is not null)
+        {
+            foreach (PerkEntry entry in cachedEntries)
+                loadedPerks.Add(entry);
+            foreach (CatalogItemMeta meta in catalogMeta)
+                RegisterIconPath(meta, localByTemplateId, localByName);
+        }
+        else
+        {
+            List<PerkEntry> freshCatalogEntries = new(catalogMeta.Count);
+            foreach (CatalogItemMeta meta in catalogMeta)
+            {
+                byte[] rawBytes = File.ReadAllBytes(meta.FullPath);
+                string actualHash = Convert.ToHexString(SHA256.HashData(rawBytes)).ToLowerInvariant();
+                if (!string.Equals(actualHash, meta.ExpectedHash, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"Контрольная сумма SHA-256 не совпала для {meta.Image}.");
+
+                (byte[] bgra, int cw, int ch) = DecodeBgraBytes(rawBytes);
+                float[] glyph = ExtractGlyphFromBgraPatch(bgra, cw, 0, 0, cw, ch, premultiplyAlpha: true);
+                PerkEntry entry = new(meta.Id, meta.Name, meta.CandidateNames, NormalizeUnit(glyph));
+                freshCatalogEntries.Add(entry);
+                loadedPerks.Add(entry);
+                RegisterIconPath(meta, localByTemplateId, localByName);
+            }
+            TrySaveCatalogVectorCache(catalogJsonSha, fullCatalogDir, catalogMeta, freshCatalogEntries);
+        }
+
+        Volatile.Write(ref iconIndex, new IconIndexSnapshot(
+            assetsDir,
+            localByTemplateId.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+            localByName.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)));
         perks = loadedPerks.ToArray();
+    }
+
+    private sealed record CatalogItemMeta(
+        string Id,
+        string? Name,
+        string[] CandidateNames,
+        string Image,
+        string ExpectedHash,
+        string FullPath,
+        long FileLength,
+        long LastWriteUtcTicks);
+
+    private static string GetVectorCachePath() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "RavenHud", "cache", "catalog-vectors.bin");
+
+    private static void RegisterIconPath(CatalogItemMeta meta, Dictionary<string, string> byId, Dictionary<string, string> byName)
+    {
+        byId[meta.Id] = meta.FullPath;
+        if (!string.IsNullOrWhiteSpace(meta.Name)) byName[meta.Name] = meta.FullPath;
+        foreach (string c in meta.CandidateNames) byName[c] = meta.FullPath;
+    }
+
+    private static List<PerkEntry>? TryLoadCatalogVectorCache(string catalogJsonSha, string fullCatalogDir, List<CatalogItemMeta> expectedMeta)
+    {
+        string cachePath = GetVectorCachePath();
+        if (!File.Exists(cachePath))
+            return null;
+
+        try
+        {
+            using FileStream fs = File.OpenRead(cachePath);
+            using BinaryReader br = new(fs, Encoding.UTF8);
+            if (br.ReadUInt32() != VectorCacheMagic) return null;
+            if (br.ReadInt32() != VectorCacheVersion) return null;
+            if (br.ReadInt32() != GlyphLen) return null;
+            if (!string.Equals(br.ReadString(), catalogJsonSha, StringComparison.OrdinalIgnoreCase)) return null;
+            if (!string.Equals(br.ReadString(), fullCatalogDir, StringComparison.OrdinalIgnoreCase)) return null;
+            int count = br.ReadInt32();
+            if (count != expectedMeta.Count) return null;
+
+            List<PerkEntry> entries = new(count);
+            for (int i = 0; i < count; i++)
+            {
+                CatalogItemMeta meta = expectedMeta[i];
+                string id = br.ReadString();
+                string image = br.ReadString();
+                long fileLength = br.ReadInt64();
+                long lastWriteTicks = br.ReadInt64();
+                if (!string.Equals(id, meta.Id, StringComparison.Ordinal)
+                    || !string.Equals(image, meta.Image, StringComparison.Ordinal)
+                    || fileLength != meta.FileLength
+                    || lastWriteTicks != meta.LastWriteUtcTicks)
+                    return null;
+
+                float[] unitVec = new float[GlyphLen];
+                int byteLen = GlyphLen * sizeof(float);
+                if (fs.Read(MemoryMarshal.AsBytes(unitVec.AsSpan())) != byteLen)
+                    return null;
+
+                entries.Add(new PerkEntry(meta.Id, meta.Name, meta.CandidateNames, unitVec));
+            }
+            return entries;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"Кэш векторов каталога не прочитан ({cachePath}); будет пересобран.", ex);
+            return null;
+        }
+    }
+
+    private static void TrySaveCatalogVectorCache(string catalogJsonSha, string fullCatalogDir, List<CatalogItemMeta> metas, List<PerkEntry> entries)
+    {
+        try
+        {
+            string cachePath = GetVectorCachePath();
+            string? dir = Path.GetDirectoryName(cachePath);
+            if (!string.IsNullOrWhiteSpace(dir))
+                Directory.CreateDirectory(dir);
+
+            string tmpPath = cachePath + ".tmp";
+            using (FileStream fs = File.Create(tmpPath))
+            using (BinaryWriter bw = new(fs, Encoding.UTF8))
+            {
+                bw.Write(VectorCacheMagic);
+                bw.Write(VectorCacheVersion);
+                bw.Write(GlyphLen);
+                bw.Write(catalogJsonSha);
+                bw.Write(fullCatalogDir);
+                bw.Write(entries.Count);
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    CatalogItemMeta meta = metas[i];
+                    bw.Write(meta.Id);
+                    bw.Write(meta.Image);
+                    bw.Write(meta.FileLength);
+                    bw.Write(meta.LastWriteUtcTicks);
+                    bw.Flush();
+                    fs.Write(MemoryMarshal.AsBytes(entries[i].UnitVector.AsSpan()));
+                }
+            }
+            File.Move(tmpPath, cachePath, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Не удалось сохранить кэш векторов каталога.", ex);
+        }
     }
 
     private void EnsureCatalogIconIndexOnly(string assetsDir)
     {
-        string? recDir = FindRecognitionDir();
-        if (recDir is null) return;
-        string catalogPath = Path.Combine(recDir, "survivor-catalog.json");
-        string catalogDir = Path.Combine(assetsDir, "catalog");
-        if (!File.Exists(catalogPath) || !Directory.Exists(catalogDir)) return;
-
-        try
+        lock (iconSync)
         {
-            using JsonDocument catDoc = JsonDocument.Parse(File.ReadAllText(catalogPath, Encoding.UTF8));
-            foreach (JsonElement item in catDoc.RootElement.GetProperty("perks").EnumerateArray())
+            IconIndexSnapshot current = Volatile.Read(ref iconIndex);
+            if (string.Equals(current.AssetsDir, assetsDir, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            string? recDir = FindRecognitionDir();
+            if (recDir is null) return;
+            string catalogPath = Path.Combine(recDir, "survivor-catalog.json");
+            string catalogDir = Path.Combine(assetsDir, "catalog");
+            if (!File.Exists(catalogPath) || !Directory.Exists(catalogDir)) return;
+
+            try
             {
-                string id = item.GetProperty("id").GetString()!;
-                string image = item.GetProperty("image").GetString()!;
-                string full = Path.Combine(catalogDir, image);
-                if (!File.Exists(full)) continue;
-                iconByTemplateId[id] = full;
-                if (item.TryGetProperty("name", out JsonElement nEl) && nEl.GetString() is { Length: > 0 } n)
-                    iconByName[n] = full;
-                if (item.TryGetProperty("candidateNames", out JsonElement cEl) && cEl.ValueKind == JsonValueKind.Array)
+                Dictionary<string, string> localByTemplateId = new(StringComparer.OrdinalIgnoreCase);
+                Dictionary<string, string> localByName = new(StringComparer.OrdinalIgnoreCase);
+                using JsonDocument catDoc = JsonDocument.Parse(File.ReadAllText(catalogPath, Encoding.UTF8));
+                foreach (JsonElement item in catDoc.RootElement.GetProperty("perks").EnumerateArray())
                 {
-                    foreach (JsonElement c in cEl.EnumerateArray())
-                        if (c.GetString() is { Length: > 0 } cn) iconByName[cn] = full;
+                    string id = item.GetProperty("id").GetString()!;
+                    string image = item.GetProperty("image").GetString()!;
+                    string full = Path.Combine(catalogDir, image);
+                    if (!File.Exists(full)) continue;
+                    localByTemplateId[id] = full;
+                    if (item.TryGetProperty("name", out JsonElement nEl) && nEl.GetString() is { Length: > 0 } n)
+                        localByName[n] = full;
+                    if (item.TryGetProperty("candidateNames", out JsonElement cEl) && cEl.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (JsonElement c in cEl.EnumerateArray())
+                            if (c.GetString() is { Length: > 0 } cn) localByName[cn] = full;
+                    }
                 }
+                Volatile.Write(ref iconIndex, new IconIndexSnapshot(
+                    assetsDir,
+                    localByTemplateId.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+                    localByName.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)));
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogRateLimited("icon-index-only", $"Ошибка индексации значков каталога ({catalogDir}).", ex);
             }
         }
-        catch { }
     }
 
     private void EnsureRussianNamesLoaded()
     {
-        if (russianNamesLoaded) return;
-        russianNamesLoaded = true;
-        string? recDir = FindRecognitionDir();
-        if (recDir is null) return;
-        string dictPath = Path.Combine(recDir, "perk-names-ru.json");
-        if (!File.Exists(dictPath)) return;
-        try
+        if (Volatile.Read(ref russianNamesLoaded) != 0)
+            return;
+
+        lock (ruSync)
         {
-            Dictionary<string, string>? map = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(dictPath, Encoding.UTF8));
-            if (map is not null)
+            if (Volatile.Read(ref russianNamesLoaded) != 0)
+                return;
+
+            string? recDir = FindRecognitionDir();
+            if (recDir is null)
             {
-                foreach ((string en, string ru) in map)
-                    if (!string.IsNullOrWhiteSpace(en) && !string.IsNullOrWhiteSpace(ru))
-                        russianByEnglish[en] = ru;
+                Volatile.Write(ref russianNamesLoaded, 1);
+                return;
+            }
+            string dictPath = Path.Combine(recDir, "perk-names-ru.json");
+            if (!File.Exists(dictPath))
+            {
+                Volatile.Write(ref russianNamesLoaded, 1);
+                return;
+            }
+            try
+            {
+                Dictionary<string, string>? map = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(dictPath, Encoding.UTF8));
+                if (map is not null)
+                {
+                    Dictionary<string, string> local = new(StringComparer.OrdinalIgnoreCase);
+                    foreach ((string en, string ru) in map)
+                        if (!string.IsNullOrWhiteSpace(en) && !string.IsNullOrWhiteSpace(ru))
+                            local[en] = ru;
+                    Volatile.Write(ref russianByEnglish, local.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase));
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn($"Не удалось загрузить словарь переводов перков ({dictPath}).", ex);
+            }
+            finally
+            {
+                Volatile.Write(ref russianNamesLoaded, 1);
             }
         }
-        catch { }
     }
 
     private static (byte[] bgra, int width, int height) LoadImageBgra(string path) =>
@@ -659,16 +1077,178 @@ internal sealed class NativeRecognizer
         return (pixels, w, h);
     }
 
-    private static byte[] ResizeBgraBilinear(byte[] src, int sw, int sh, int dw, int dh)
+    private void EnsureSampleXTable(int vpX, int vpW, int normW, int roiX, int roiW)
     {
-        byte[] dst = new byte[dw * dh * 4];
-        float scaleX = (float)sw / dw;
-        float scaleY = (float)sh / dh;
+        if (sampleX0.Length < roiW)
+        {
+            sampleX0 = new int[roiW];
+            sampleX1 = new int[roiW];
+            sampleFx = new float[roiW];
+            sampleIx = new float[roiW];
+        }
+        int maxSrcX = vpX + vpW - 1;
+        float scaleX = (float)vpW / normW;
+        for (int x = 0; x < roiW; x++)
+        {
+            float sx = vpX + (roiX + x + 0.5f) * scaleX - 0.5f;
+            int x0 = Math.Clamp((int)MathF.Floor(sx), vpX, maxSrcX);
+            int x1 = Math.Min(x0 + 1, maxSrcX);
+            float fx = Math.Clamp(sx - x0, 0f, 1f);
+            sampleX0[x] = x0 * 4;
+            sampleX1[x] = x1 * 4;
+            sampleFx[x] = fx;
+            sampleIx[x] = 1f - fx;
+        }
+    }
+
+    private void ExtractGrayRoi(byte[] src, int srcW, ViewportRect vp, int normW, int normH, bool needsResize,
+        int roiX, int roiY, int roiW, int roiH, ref float[] dst)
+    {
+        int len = roiW * roiH;
+        if (dst.Length < len)
+            dst = new float[len];
+
+        if (!needsResize)
+        {
+            for (int y = 0; y < roiH; y++)
+            {
+                int srcRow = ((vp.Y + roiY + y) * srcW + (vp.X + roiX)) * 4;
+                int dstRow = y * roiW;
+                for (int x = 0; x < roiW; x++)
+                {
+                    int p = srcRow + x * 4;
+                    dst[dstRow + x] = (29 * src[p] + 150 * src[p + 1] + 77 * src[p + 2] + 128) >> 8;
+                }
+            }
+            return;
+        }
+
+        EnsureSampleXTable(vp.X, vp.Width, normW, roiX, roiW);
+        int maxSrcY = vp.Y + vp.Height - 1;
+        float scaleY = (float)vp.Height / normH;
+        for (int y = 0; y < roiH; y++)
+        {
+            float sy = vp.Y + (roiY + y + 0.5f) * scaleY - 0.5f;
+            int y0 = Math.Clamp((int)MathF.Floor(sy), vp.Y, maxSrcY);
+            int y1 = Math.Min(y0 + 1, maxSrcY);
+            float fy = Math.Clamp(sy - y0, 0f, 1f);
+            float iy = 1f - fy;
+            int row0 = y0 * srcW * 4;
+            int row1 = y1 * srcW * 4;
+            int dstRow = y * roiW;
+
+            for (int x = 0; x < roiW; x++)
+            {
+                int ox0 = sampleX0[x];
+                int ox1 = sampleX1[x];
+                float fx = sampleFx[x];
+                float ix = sampleIx[x];
+                int i00 = row0 + ox0;
+                int i10 = row0 + ox1;
+                int i01 = row1 + ox0;
+                int i11 = row1 + ox1;
+
+                float w00 = ix * iy, w10 = fx * iy, w01 = ix * fy, w11 = fx * fy;
+                byte b = (byte)(src[i00] * w00 + src[i10] * w10 + src[i01] * w01 + src[i11] * w11 + 0.5f);
+                byte g = (byte)(src[i00 + 1] * w00 + src[i10 + 1] * w10 + src[i01 + 1] * w01 + src[i11 + 1] * w11 + 0.5f);
+                byte r = (byte)(src[i00 + 2] * w00 + src[i10 + 2] * w10 + src[i01 + 2] * w01 + src[i11 + 2] * w11 + 0.5f);
+                dst[dstRow + x] = (29 * b + 150 * g + 77 * r + 128) >> 8;
+            }
+        }
+    }
+
+    private void ExtractBgraRoi(byte[] src, int srcW, ViewportRect vp, int normW, int normH, bool needsResize,
+        int roiX, int roiY, int roiW, int roiH, ref byte[] dst)
+    {
+        int rowBytes = roiW * 4;
+        int len = rowBytes * roiH;
+        if (dst.Length < len)
+            dst = new byte[len];
+
+        if (!needsResize)
+        {
+            for (int y = 0; y < roiH; y++)
+            {
+                int srcOff = ((vp.Y + roiY + y) * srcW + (vp.X + roiX)) * 4;
+                Buffer.BlockCopy(src, srcOff, dst, y * rowBytes, rowBytes);
+            }
+            return;
+        }
+
+        EnsureSampleXTable(vp.X, vp.Width, normW, roiX, roiW);
+        int maxSrcY = vp.Y + vp.Height - 1;
+        float scaleY = (float)vp.Height / normH;
+        for (int y = 0; y < roiH; y++)
+        {
+            float sy = vp.Y + (roiY + y + 0.5f) * scaleY - 0.5f;
+            int y0 = Math.Clamp((int)MathF.Floor(sy), vp.Y, maxSrcY);
+            int y1 = Math.Min(y0 + 1, maxSrcY);
+            float fy = Math.Clamp(sy - y0, 0f, 1f);
+            float iy = 1f - fy;
+            int row0 = y0 * srcW * 4;
+            int row1 = y1 * srcW * 4;
+            int dRow = y * rowBytes;
+
+            for (int x = 0; x < roiW; x++)
+            {
+                int ox0 = sampleX0[x];
+                int ox1 = sampleX1[x];
+                float fx = sampleFx[x];
+                float ix = sampleIx[x];
+                int i00 = row0 + ox0;
+                int i10 = row0 + ox1;
+                int i01 = row1 + ox0;
+                int i11 = row1 + ox1;
+                int di = dRow + x * 4;
+
+                float w00 = ix * iy, w10 = fx * iy, w01 = ix * fy, w11 = fx * fy;
+                dst[di] = (byte)(src[i00] * w00 + src[i10] * w10 + src[i01] * w01 + src[i11] * w11 + 0.5f);
+                dst[di + 1] = (byte)(src[i00 + 1] * w00 + src[i10 + 1] * w10 + src[i01 + 1] * w01 + src[i11 + 1] * w11 + 0.5f);
+                dst[di + 2] = (byte)(src[i00 + 2] * w00 + src[i10 + 2] * w10 + src[i01 + 2] * w01 + src[i11 + 2] * w11 + 0.5f);
+                dst[di + 3] = 255;
+            }
+        }
+    }
+
+    private static byte[] CropBgra(byte[] src, int sw, ViewportRect vp)
+    {
+        int rowBytes = vp.Width * 4;
+        byte[] dst = new byte[checked(rowBytes * vp.Height)];
+        for (int y = 0; y < vp.Height; y++)
+        {
+            int srcOff = ((vp.Y + y) * sw + vp.X) * 4;
+            Buffer.BlockCopy(src, srcOff, dst, y * rowBytes, rowBytes);
+        }
+        return dst;
+    }
+
+    private static byte[] ResizeBgraBilinear(byte[] src, int sw, ViewportRect vp, int dw, int dh)
+    {
+        byte[] dst = new byte[checked(dw * dh * 4)];
+        int maxSrcX = vp.X + vp.Width - 1;
+        int maxSrcY = vp.Y + vp.Height - 1;
+        float scaleX = (float)vp.Width / dw;
+        float scaleY = (float)vp.Height / dh;
+        int[] x0Off = new int[dw];
+        int[] x1Off = new int[dw];
+        float[] fxs = new float[dw];
+        float[] ixs = new float[dw];
+        for (int x = 0; x < dw; x++)
+        {
+            float sx = vp.X + (x + 0.5f) * scaleX - 0.5f;
+            int x0 = Math.Clamp((int)MathF.Floor(sx), vp.X, maxSrcX);
+            int x1 = Math.Min(x0 + 1, maxSrcX);
+            float fx = Math.Clamp(sx - x0, 0f, 1f);
+            x0Off[x] = x0 * 4;
+            x1Off[x] = x1 * 4;
+            fxs[x] = fx;
+            ixs[x] = 1f - fx;
+        }
         for (int y = 0; y < dh; y++)
         {
-            float sy = (y + 0.5f) * scaleY - 0.5f;
-            int y0 = Math.Clamp((int)MathF.Floor(sy), 0, sh - 1);
-            int y1 = Math.Min(y0 + 1, sh - 1);
+            float sy = vp.Y + (y + 0.5f) * scaleY - 0.5f;
+            int y0 = Math.Clamp((int)MathF.Floor(sy), vp.Y, maxSrcY);
+            int y1 = Math.Min(y0 + 1, maxSrcY);
             float fy = Math.Clamp(sy - y0, 0f, 1f);
             float iy = 1f - fy;
             int row0 = y0 * sw * 4;
@@ -677,18 +1257,13 @@ internal sealed class NativeRecognizer
 
             for (int x = 0; x < dw; x++)
             {
-                float sx = (x + 0.5f) * scaleX - 0.5f;
-                int x0 = Math.Clamp((int)MathF.Floor(sx), 0, sw - 1);
-                int x1 = Math.Min(x0 + 1, sw - 1);
-                float fx = Math.Clamp(sx - x0, 0f, 1f);
-                float ix = 1f - fx;
-
-                int i00 = row0 + x0 * 4;
-                int i10 = row0 + x1 * 4;
-                int i01 = row1 + x0 * 4;
-                int i11 = row1 + x1 * 4;
+                int i00 = row0 + x0Off[x];
+                int i10 = row0 + x1Off[x];
+                int i01 = row1 + x0Off[x];
+                int i11 = row1 + x1Off[x];
                 int di = dRow + x * 4;
 
+                float fx = fxs[x], ix = ixs[x];
                 float w00 = ix * iy, w10 = fx * iy, w01 = ix * fy, w11 = fx * fy;
                 dst[di] = (byte)(src[i00] * w00 + src[i10] * w10 + src[i01] * w01 + src[i11] * w11 + 0.5f);
                 dst[di + 1] = (byte)(src[i00 + 1] * w00 + src[i10 + 1] * w10 + src[i01 + 1] * w01 + src[i11 + 1] * w11 + 0.5f);

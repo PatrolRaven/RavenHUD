@@ -55,6 +55,34 @@ internal static class PerkCategories
         return PerkCategory.None;
     }
 
+    private static readonly Dictionary<string, string> KeyTacticalTags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Deliverance"] = "ОСВ",
+        ["Unbreakable"] = "НЕС",
+        ["Decisive Strike"] = "ОСК",
+        ["For the People"] = "ЛЮД",
+        ["Shoulder the Burden"] = "БРМ",
+        ["Kindred"] = "УЗЫ",
+        ["Prove Thyself"] = "ДОК",
+        ["We'll Make It"] = "УСП",
+        ["Reassurance"] = "ОБО",
+        ["Plot Twist"] = "ПОВ"
+    };
+
+    public static string? TacticalTag(PerkSlot slot)
+    {
+        if (slot.State is not (PerkSlotState.Perk or PerkSlotState.Candidate))
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(slot.Name) && KeyTacticalTags.TryGetValue(slot.Name, out string? exactTag))
+            return exactTag;
+
+        if (!string.IsNullOrWhiteSpace(slot.CanonicalAlias) && KeyTacticalTags.TryGetValue(slot.CanonicalAlias, out string? aliasTag))
+            return aliasTag;
+
+        return null;
+    }
+
     public static string? AccentColor(PerkCategory category) => category switch
     {
         PerkCategory.AntiTunnel => "#E56B6F",

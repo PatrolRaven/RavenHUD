@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <Version>1.5.0</Version>
+    <Version>1.7.0</Version>
     <ApplicationIcon>assets\ravenhud.ico</ApplicationIcon>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
@@ -12,7 +12,11 @@
     <ApplicationManifest>src\app.manifest</ApplicationManifest>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SatelliteResourceLanguages>ru;en</SatelliteResourceLanguages>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**;tools\**</DefaultItemExcludes>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RavenHud.Tests" />
+  </ItemGroup>
   <ItemGroup>
     <Page Remove="src\App.xaml" />
     <ApplicationDefinition Include="src\App.xaml" />
@@ -26,5 +30,6 @@
     <None Include="recognition\survivor-catalog.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="recognition\perk-names-ru.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="recognition\maps-catalog.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="recognition\killers-catalog.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

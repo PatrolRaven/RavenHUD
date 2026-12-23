@@ -14,6 +14,7 @@ public sealed class UpdateWindow : Window
     private readonly Button updateButton;
     private readonly Button openGitHubButton;
     private readonly Button closeButton;
+    private readonly bool useInstallerFallback;
     private CancellationTokenSource? downloadCts;
     private bool downloading;
 
@@ -22,6 +23,9 @@ public sealed class UpdateWindow : Window
         this.info = info;
         this.onUpdaterLaunched = onUpdaterLaunched;
         WindowTheme.ApplyDarkTitleBar(this);
+
+        bool canInPlace = UpdateService.CanApplyInPlace(out string writeReason);
+        useInstallerFallback = !canInPlace && info.HasInstaller;
 
         Title = info.IsNewer ? $"Обновление RavenHUD — {info.TagName}" : "Обновление RavenHUD";
         Width = 540;
@@ -38,6 +42,7 @@ public sealed class UpdateWindow : Window
         Brush line = new SolidColorBrush(Color.FromRgb(46, 47, 49));
         Brush accent = new SolidColorBrush(Color.FromRgb(214, 180, 131));
         Brush muted = new SolidColorBrush(Color.FromRgb(166, 162, 154));
+        Brush warnColor = new SolidColorBrush(Color.FromRgb(229, 107, 111));
 
         Grid root = new() { Margin = new Thickness(20) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -55,7 +60,8 @@ public sealed class UpdateWindow : Window
             Foreground = info.IsNewer ? accent : Foreground
         });
 
-        string sizePart = info.AssetSize > 0 ? $" · {info.AssetSize / (1024.0 * 1024.0):F1} МБ" : "";
+        long displaySize = useInstallerFallback ? info.InstallerSize : info.AssetSize;
+        string sizePart = displaySize > 0 ? $" · {displaySize / (1024.0 * 1024.0):F1} МБ" : "";
         string subtitle = info.IsNewer
             ? $"Текущая: {UpdateService.CurrentVersionTag} → Новая: {info.TagName}{sizePart}"
             : $"Последний релиз на GitHub: {info.TagName}{sizePart}";
@@ -95,14 +101,64 @@ public sealed class UpdateWindow : Window
         Grid.SetRow(changelogBox, 2);
         root.Children.Add(changelogBox);
 
+        string initialStatus;
+        Brush initialStatusBrush = muted;
+        bool canRunAutoUpdate;
+        string primaryLabel;
+
+        if (useInstallerFallback)
+        {
+            primaryLabel = "Скачать и запустить установщик";
+            if (!info.HasValidInstallerSha256)
+            {
+                canRunAutoUpdate = false;
+                initialStatus = $"Нет прав записи в папку приложения, а у установщика {info.InstallerAssetName} отсутствует SHA-256. Откройте релиз на GitHub для ручной загрузки.";
+                initialStatusBrush = warnColor;
+            }
+            else
+            {
+                canRunAutoUpdate = true;
+                initialStatus = "Нет прав записи в папку приложения (например, Program Files) — будет скачан и запущен установщик с проверкой SHA-256 и запросом UAC.";
+                initialStatusBrush = accent;
+            }
+        }
+        else if (!canInPlace)
+        {
+            primaryLabel = "Обновить сейчас";
+            canRunAutoUpdate = false;
+            initialStatus = $"{writeReason} Откройте страницу релиза на GitHub для ручной загрузки.";
+            initialStatusBrush = warnColor;
+        }
+        else if (string.IsNullOrWhiteSpace(info.DownloadUrl))
+        {
+            primaryLabel = "Обновить сейчас";
+            canRunAutoUpdate = false;
+            initialStatus = $"В релизе {info.TagName} отсутствует архив {UpdateService.AssetName}. Откройте релиз на GitHub.";
+            initialStatusBrush = warnColor;
+        }
+        else if (!info.HasValidZipSha256)
+        {
+            primaryLabel = info.IsNewer ? "Обновить сейчас" : "Переустановить";
+            canRunAutoUpdate = false;
+            initialStatus = UpdateService.MissingShaMessage(info);
+            initialStatusBrush = warnColor;
+        }
+        else
+        {
+            primaryLabel = info.IsNewer ? "Обновить сейчас" : "Переустановить";
+            canRunAutoUpdate = true;
+            string shaNote = !string.IsNullOrWhiteSpace(info.ShaSource) ? $" ({info.ShaSource})" : "";
+            initialStatus = info.IsNewer
+                ? $"Настройки и каталог значков в %LOCALAPPDATA% сохранятся. Проверка SHA-256{shaNote}."
+                : $"Можно переустановить текущий релиз (SHA-256{shaNote}) или закрыть окно.";
+        }
+
         StackPanel progressPanel = new() { Margin = new Thickness(0, 12, 0, 12) };
         statusText = new TextBlock
         {
-            Text = info.IsNewer
-                ? "Настройки и каталог значков в %LOCALAPPDATA% сохранятся при обновлении."
-                : "Можно переустановить текущий релиз или закрыть окно.",
+            Text = initialStatus,
             FontSize = 11.5,
-            Foreground = muted,
+            Foreground = initialStatusBrush,
             TextWrapping = TextWrapping.Wrap
         };
         progressBar = new ProgressBar
@@ -142,9 +198,9 @@ public sealed class UpdateWindow : Window
         DockPanel.SetDock(openGitHubButton, Dock.Left);
         actions.Children.Add(openGitHubButton);
 
-        updateButton = MakeButton(info.IsNewer ? "Обновить сейчас" : "Переустановить", isPrimary: info.IsNewer);
+        updateButton = MakeButton(primaryLabel, isPrimary: info.IsNewer || useInstallerFallback);
         updateButton.Margin = new Thickness(0, 0, 8, 0);
-        updateButton.IsEnabled = !string.IsNullOrWhiteSpace(info.DownloadUrl);
+        updateButton.IsEnabled = canRunAutoUpdate;
         updateButton.Click += async (_, _) => await StartUpdateAsync();
         DockPanel.SetDock(updateButton, Dock.Right);
         actions.Children.Add(updateButton);
@@ -183,8 +239,9 @@ public sealed class UpdateWindow : Window
         {
             Process.Start(new ProcessStartInfo(info.ReleaseUrl) { UseShellExecute = true });
         }
-        catch
+        catch (Exception ex)
         {
+            AppLogger.Warn($"Не удалось открыть страницу релиза ({info.ReleaseUrl}).", ex);
         }
     }
 
@@ -193,7 +250,7 @@ public sealed class UpdateWindow : Window
         if (downloading)
             return;
 
-        if (!UpdateService.CanApplyInPlace(out string reason))
+        if (!useInstallerFallback && !UpdateService.CanApplyInPlace(out string reason))
         {
             statusText.Text = $"{reason} Откройте страницу релиза на GitHub для ручной загрузки.";
             statusText.Foreground = new SolidColorBrush(Color.FromRgb(229, 107, 111));
@@ -208,28 +265,41 @@ public sealed class UpdateWindow : Window
         progressBar.Value = 0;
         statusText.Foreground = new SolidColorBrush(Color.FromRgb(214, 180, 131));
 
-        downloadCts = new CancellationTokenSource();
+        using CancellationTokenSource cts = new();
+        downloadCts = cts;
         Progress<UpdateProgress> progress = new(p =>
         {
             statusText.Text = p.Stage;
             progressBar.Value = p.Percent;
         });
 
-        (bool ok, string err) = await UpdateService.DownloadAndLaunchUpdaterAsync(info, progress, downloadCts.Token);
-        downloading = false;
-
-        if (ok)
+        try
         {
-            statusText.Text = "Обновление установлено, перезапуск RavenHUD…";
-            onUpdaterLaunched();
-            Close();
-            return;
-        }
+            (bool ok, string err) = useInstallerFallback
+                ? await UpdateService.DownloadAndLaunchInstallerAsync(info, progress, cts.Token)
+                : await UpdateService.DownloadAndLaunchUpdaterAsync(info, progress, cts.Token);
 
-        statusText.Text = $"Ошибка обновления: {err}";
-        statusText.Foreground = new SolidColorBrush(Color.FromRgb(229, 107, 111));
-        updateButton.IsEnabled = true;
-        openGitHubButton.IsEnabled = true;
-        closeButton.Content = "Закрыть";
+            if (ok)
+            {
+                statusText.Text = useInstallerFallback
+                    ? "Установщик запущен — RavenHUD закроется для завершения обновления."
+                    : "Обновление установлено, перезапуск RavenHUD…";
+                onUpdaterLaunched();
+                Close();
+                return;
+            }
+
+            statusText.Text = $"Ошибка обновления: {err}";
+            statusText.Foreground = new SolidColorBrush(Color.FromRgb(229, 107, 111));
+            updateButton.IsEnabled = true;
+            openGitHubButton.IsEnabled = true;
+            closeButton.Content = "Закрыть";
+        }
+        finally
+        {
+            downloading = false;
+            if (ReferenceEquals(downloadCts, cts))
+                downloadCts = null;
+        }
     }
 }

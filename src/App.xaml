@@ -1,7 +1,7 @@
 <Application x:Class="RavenHud.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             StartupUri="PreviewWindow.xaml" ShutdownMode="OnMainWindowClose">
+             ShutdownMode="OnMainWindowClose">
     <Application.Resources>
         <SolidColorBrush x:Key="Ink" Color="#F5F2EC"/>
         <SolidColorBrush x:Key="Muted" Color="#B3AFA8"/>

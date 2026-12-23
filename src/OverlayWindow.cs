@@ -1,11 +1,8 @@
-using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
@@ -23,9 +20,11 @@ internal readonly record struct OverlayStyleOptions(
     bool HideHeader,
     bool ShowPerkSummary,
     bool DragMode,
-    string PlayerLabelMode = "Both");
+    string PlayerLabelMode = "Both",
+    bool ShowKillerHint = true,
+    bool RussianNames = true);
 
-internal sealed class OverlayWindow : Window
+internal sealed class OverlayWindow : OverlayWindowBase
 {
     // Original sample symbols drawn for this prototype. They do not represent game perks.
     private static readonly string[] Glyphs =
@@ -52,207 +51,63 @@ internal sealed class OverlayWindow : Window
     private static readonly string[] MarkColors = ["#C3E0DD", "#DFCAE6", "#F5D0A9", "#DFE1B7"];
     private readonly Dictionary<string, BitmapSource?> iconCache = new(StringComparer.OrdinalIgnoreCase);
 
-    private readonly Border panel = new()
-    {
-        CornerRadius = new CornerRadius(8),
-        BorderBrush = Ink("#A57C6248"),
-        BorderThickness = new Thickness(1),
-        Padding = new Thickness(12, 9, 12, 10)
-    };
     private readonly ScaleTransform scale = new();
     private string? layoutKey;
     private TeamSnapshot currentSnapshot = TeamSnapshot.Demo;
+    private KillerEntry? currentKiller;
     private Func<PerkSlot, string?>? iconResolver;
     private Func<string, string>? nameTranslator;
     private bool highlightCategories = true;
     private Size naturalSize;
-    private bool? currentClickThrough;
-    private bool dragModeActive;
-
-    internal bool IsDragging { get; private set; }
-    public event Action<Point>? PositionDragged;
 
     internal OverlayWindow()
+        : base("RavenHUD — панель команды", new Thickness(12, 9, 12, 10))
     {
-        Title = "RavenHUD — панель команды";
-        WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.NoResize;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
-        ShowInTaskbar = false;
-        ShowActivated = false;
-        Focusable = false;
-        IsHitTestVisible = false;
-        SizeToContent = SizeToContent.WidthAndHeight;
-        FontFamily = new FontFamily("Segoe UI");
-        Content = panel;
         panel.LayoutTransform = scale;
-        SourceInitialized += (_, _) => SetClickThrough(!dragModeActive);
-        MouseLeftButtonDown += OnOverlayMouseDown;
     }
 
-    internal void SetTeamData(TeamSnapshot snapshot, Func<PerkSlot, string?>? resolver, Func<string, string>? translator = null, bool highlightKeyPerks = true)
+    internal void ClearIconCache() => iconCache.Clear();
+
+    internal void SetTeamData(
+        TeamSnapshot snapshot,
+        Func<PerkSlot, string?>? resolver,
+        Func<string, string>? translator = null,
+        bool highlightKeyPerks = true,
+        KillerEntry? killer = null)
     {
         currentSnapshot = snapshot;
         iconResolver = resolver;
         nameTranslator = translator;
         highlightCategories = highlightKeyPerks;
+        currentKiller = killer;
         layoutKey = null;
     }
 
     internal Size UpdatePanel(OverlayStyleOptions opts, Size available)
     {
-        dragModeActive = opts.DragMode;
-        SetClickThrough(!opts.DragMode);
+        SetDragMode(opts.DragMode);
 
-        string newKey = $"{opts.Cards}|{opts.IconSize:0}|{opts.FontSize:0.0}|{opts.Theme}|{opts.HideHeader}|{opts.ShowPerkSummary}|{opts.DragMode}|{opts.PlayerLabelMode}";
+        string newKey = $"{opts.Cards}|{opts.IconSize:0}|{opts.FontSize:0.0}|{opts.Theme}|{opts.HideHeader}|{opts.ShowPerkSummary}|{opts.ShowKillerHint}|{opts.RussianNames}|{currentKiller?.Id ?? ""}|{opts.DragMode}|{opts.PlayerLabelMode}";
         if (layoutKey != newKey)
         {
             layoutKey = newKey;
             scale.ScaleX = scale.ScaleY = 1;
-            ApplyOuterTheme(opts);
+            ApplyOuterTheme(opts.Theme, opts.Opacity, opts.DragMode);
+            panel.Padding = !opts.DragMode && opts.Theme == "Glass"
+                ? new Thickness(10, 8, 10, 8)
+                : new Thickness(12, 9, 12, 10);
             panel.Child = BuildTeam(opts);
             panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             naturalSize = panel.DesiredSize;
         }
         else
         {
-            ApplyOuterBackground(opts);
+            ApplyOuterBackground(opts.Theme, opts.Opacity);
         }
 
         double fittingScale = Math.Min(available.Width / Math.Max(1, naturalSize.Width), available.Height / Math.Max(1, naturalSize.Height));
         scale.ScaleX = scale.ScaleY = Math.Min(opts.RequestedScale, fittingScale);
         return new Size(naturalSize.Width * scale.ScaleX, naturalSize.Height * scale.ScaleY);
-    }
-
-    private void ApplyOuterTheme(OverlayStyleOptions opts)
-    {
-        ApplyOuterBackground(opts);
-        if (opts.DragMode)
-        {
-            panel.BorderBrush = Ink("#FFEFC388");
-            panel.BorderThickness = new Thickness(1.5);
-            panel.CornerRadius = new CornerRadius(8);
-            panel.Padding = new Thickness(12, 9, 12, 10);
-            Cursor = Cursors.SizeAll;
-            return;
-        }
-
-        Cursor = Cursors.Arrow;
-        switch (opts.Theme)
-        {
-            case "Glass":
-                panel.BorderBrush = Ink("#2AFFFFFF");
-                panel.BorderThickness = new Thickness(1);
-                panel.CornerRadius = new CornerRadius(10);
-                panel.Padding = new Thickness(10, 8, 10, 8);
-                break;
-            case "Contrast":
-                panel.BorderBrush = Ink("#D8A68253");
-                panel.BorderThickness = new Thickness(1.5);
-                panel.CornerRadius = new CornerRadius(7);
-                panel.Padding = new Thickness(12, 9, 12, 10);
-                break;
-            default:
-                panel.BorderBrush = Ink("#A57C6248");
-                panel.BorderThickness = new Thickness(1);
-                panel.CornerRadius = new CornerRadius(8);
-                panel.Padding = new Thickness(12, 9, 12, 10);
-                break;
-        }
-    }
-
-    private void ApplyOuterBackground(OverlayStyleOptions opts)
-    {
-        double alphaFactor = opts.Theme switch
-        {
-            "Glass" => opts.Opacity * 0.62,
-            "Contrast" => Math.Min(1.0, opts.Opacity * 1.12),
-            _ => opts.Opacity
-        };
-        byte a = (byte)Math.Round(Math.Clamp(alphaFactor, 0.12, 1.0) * 255);
-        Color baseColor = opts.Theme switch
-        {
-            "Glass" => Color.FromArgb(a, 14, 16, 20),
-            "Contrast" => Color.FromArgb(a, 9, 10, 12),
-            _ => Color.FromArgb(a, 19, 21, 24)
-        };
-        panel.Background = new SolidColorBrush(baseColor);
-    }
-
-    internal void MoveTo(Point physicalPixels, bool topmost)
-    {
-        if (currentClickThrough is null)
-            SetClickThrough(!dragModeActive);
-
-        const uint noSize = 0x0001;
-        const uint noZOrder = 0x0004;
-        const uint noActivate = 0x0010;
-        nint hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == 0)
-            return;
-
-        if (topmost)
-        {
-            Topmost = true;
-            SetWindowPos(hwnd, new nint(-1),
-                (int)Math.Round(physicalPixels.X), (int)Math.Round(physicalPixels.Y), 0, 0,
-                noSize | noActivate);
-        }
-        else
-        {
-            Topmost = false;
-            SetWindowPos(hwnd, 0,
-                (int)Math.Round(physicalPixels.X), (int)Math.Round(physicalPixels.Y), 0, 0,
-                noSize | noZOrder | noActivate);
-        }
-    }
-
-    private void SetClickThrough(bool clickThrough)
-    {
-        if (currentClickThrough == clickThrough)
-            return;
-
-        nint hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == 0)
-            return;
-
-        const int gwlExStyle = -20;
-        const int wsExTransparent = 0x00000020;
-        const int wsExToolWindow = 0x00000080;
-        const int wsExNoActivate = 0x08000000;
-        int exStyle = GetWindowLong(hwnd, gwlExStyle);
-        if (clickThrough)
-            exStyle |= wsExTransparent | wsExToolWindow | wsExNoActivate;
-        else
-            exStyle = (exStyle | wsExToolWindow) & ~(wsExTransparent | wsExNoActivate);
-
-        SetWindowLong(hwnd, gwlExStyle, exStyle);
-        IsHitTestVisible = !clickThrough;
-        Focusable = !clickThrough;
-        currentClickThrough = clickThrough;
-    }
-
-    private void OnOverlayMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (!dragModeActive || e.ChangedButton != MouseButton.Left)
-            return;
-
-        IsDragging = true;
-        try
-        {
-            DragMove();
-            nint hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd != 0 && GetWindowRect(hwnd, out RECT rect))
-                PositionDragged?.Invoke(new Point(rect.Left, rect.Top));
-        }
-        catch
-        {
-        }
-        finally
-        {
-            IsDragging = false;
-        }
     }
 
     private StackPanel BuildTeam(OverlayStyleOptions opts)
@@ -327,8 +182,67 @@ internal sealed class OverlayWindow : Window
         for (int i = 0; i < currentSnapshot.Rows.Length; i++)
             team.Children.Add(BuildPlayer(currentSnapshot.Rows[i], i, opts));
 
+        // Measure team width first so the optional 1-line Killer cheat-sheet never widens the overlay.
+        team.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double teamWidth = team.DesiredSize.Width;
+
+        if (opts.ShowKillerHint && currentKiller is not null && !currentSnapshot.IsDemo)
+            content.Children.Add(BuildKillerBanner(currentKiller, opts, teamWidth));
+
         content.Children.Add(team);
         return content;
+    }
+
+    private static Border BuildKillerBanner(KillerEntry killer, OverlayStyleOptions opts, double maxPanelWidth)
+    {
+        string killerName = killer.DisplayName(opts.RussianNames);
+        string fullText = $"{killerName} · {killer.Speed} · {killer.TerrorRadius} · {killer.TipRu}";
+        string bg = opts.Theme switch
+        {
+            "Glass" => "#55421822",
+            "Contrast" => "#D842141E",
+            _ => "#993B1720"
+        };
+        string border = opts.Theme == "Contrast" ? "#CCF08088" : "#88C95B66";
+
+        TextBlock line = new()
+        {
+            FontSize = Math.Clamp(opts.FontSize > 0 ? opts.FontSize + 0.5 : 9.5, 9.0, 12.0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        line.Inlines.Add(new Run(killerName) { Foreground = Ink("#FFD6D9"), FontWeight = FontWeights.SemiBold });
+        line.Inlines.Add(new Run($" · {killer.Speed} · {killer.TerrorRadius}") { Foreground = Ink("#F2A5AC"), FontWeight = FontWeights.Medium });
+        if (!string.IsNullOrWhiteSpace(killer.TipRu))
+            line.Inlines.Add(new Run($" · {killer.TipRu}") { Foreground = Ink("#EAE2E3"), FontWeight = FontWeights.Normal });
+
+        DockPanel row = new();
+        Ellipse dot = new()
+        {
+            Width = 5,
+            Height = 5,
+            Fill = Ink("#E86872"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 5, 0)
+        };
+        DockPanel.SetDock(dot, Dock.Left);
+        row.Children.Add(dot);
+        row.Children.Add(line);
+
+        Border banner = new()
+        {
+            Background = Ink(bg),
+            BorderBrush = Ink(border),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(6, 3, 6, 3),
+            Margin = new Thickness(0, 0, 0, 6),
+            MaxWidth = Math.Max(180, maxPanelWidth),
+            ToolTip = fullText,
+            Child = row
+        };
+        AutomationProperties.SetName(banner, $"Убийца: {fullText}");
+        return banner;
     }
 
     private void AddPerkSummaryPills(StackPanel heading)
@@ -655,7 +569,8 @@ internal sealed class OverlayWindow : Window
         boxContent.Children.Add(visual);
         if (highlightCategories && slot.State is PerkSlotState.Perk or PerkSlotState.Candidate)
         {
-            string? tagColor = PerkCategories.AccentColor(PerkCategories.Classify(slot));
+            PerkCategory category = PerkCategories.Classify(slot);
+            string? tagColor = PerkCategories.AccentColor(category);
             if (tagColor is not null)
             {
                 boxContent.Children.Add(new Border
@@ -665,6 +580,32 @@ internal sealed class OverlayWindow : Window
                     CornerRadius = new CornerRadius(1.5),
                     VerticalAlignment = VerticalAlignment.Bottom,
                     Margin = new Thickness(3, 0, 3, 1.5)
+                });
+            }
+
+            string? tacticalTag = PerkCategories.TacticalTag(slot);
+            if (tacticalTag is not null)
+            {
+                double tagFont = Math.Max(6.0, Math.Round(boxSize * 0.19));
+                boxContent.Children.Add(new Border
+                {
+                    Background = Ink("#D814161A"),
+                    BorderBrush = Ink(tagColor ?? "#D8B58D"),
+                    BorderThickness = new Thickness(0.8),
+                    CornerRadius = new CornerRadius(2.5),
+                    Padding = new Thickness(1.5, 0, 1.5, 0.5),
+                    Margin = new Thickness(0, -1, -1, 0),
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Child = new TextBlock
+                    {
+                        Text = tacticalTag,
+                        Foreground = Ink(tagColor ?? "#F2D5A7"),
+                        FontSize = tagFont,
+                        FontWeight = FontWeights.Bold,
+                        LineHeight = tagFont + 1.0,
+                        LineStackingStrategy = LineStackingStrategy.BlockLineHeight
+                    }
                 });
             }
         }
@@ -719,29 +660,8 @@ internal sealed class OverlayWindow : Window
         return stack;
     }
 
-    private BitmapSource? LoadIcon(string path)
-    {
-        if (iconCache.TryGetValue(path, out BitmapSource? cached))
-            return cached;
-
-        try
-        {
-            BitmapImage bmp = new();
-            bmp.BeginInit();
-            bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.UriSource = new Uri(path, UriKind.Absolute);
-            bmp.DecodePixelWidth = 96;
-            bmp.EndInit();
-            bmp.Freeze();
-            iconCache[path] = bmp;
-            return bmp;
-        }
-        catch
-        {
-            iconCache[path] = null;
-            return null;
-        }
-    }
+    private BitmapSource? LoadIcon(string path) =>
+        LoadCachedBitmap(iconCache, path, 96, "overlay-icon", "Не удалось загрузить иконку перка");
 
     private static string Initials(string name)
     {
@@ -755,23 +675,4 @@ internal sealed class OverlayWindow : Window
 
     private static TextBlock Label(string text, string color, double size, FontWeight weight) =>
         new() { Text = text, Foreground = Ink(color), FontSize = size, FontWeight = weight };
-
-    private static SolidColorBrush Ink(string color) => new((Color)ColorConverter.ConvertFromString(color));
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RECT { public int Left, Top, Right, Bottom; }
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetWindowRect(nint window, out RECT rect);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetWindowPos(nint window, nint insertAfter, int x, int y, int width, int height, uint flags);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern int GetWindowLong(nint window, int index);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern int SetWindowLong(nint window, int index, int newStyle);
 }

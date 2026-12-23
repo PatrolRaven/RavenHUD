@@ -1,0 +1,407 @@
+[
+  {
+    "id": "trapper",
+    "nameEn": "The Trapper",
+    "nameRu": "Охотник",
+    "aliases": ["Trapper", "Evan MacMillan", "Naughty Bear"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Смотри под ноги в траве и у паллет; обезвреживай капканы на безопасных."
+  },
+  {
+    "id": "wraith",
+    "nameEn": "The Wraith",
+    "nameRu": "Призрак",
+    "aliases": ["Wraith", "Philip Ojomo"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "24 м",
+    "tipRu": "Ищи рябь воздуха; при звоне колокола жми окно или паллету заранее."
+  },
+  {
+    "id": "hillbilly",
+    "nameEn": "The Hillbilly",
+    "nameRu": "Деревенщина",
+    "aliases": ["Hillbilly", "Billy", "Max Thompson"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "40 м",
+    "tipRu": "Играй от окон и узких углов; уходи с прямых линий против пилы."
+  },
+  {
+    "id": "nurse",
+    "nameEn": "The Nurse",
+    "nameRu": "Медсестра",
+    "aliases": ["Nurse", "Sally Smithson", "Mephisto"],
+    "speed": "3.85 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Ломай обзор и резко разворачивайся в её сторону на зарядке скачка."
+  },
+  {
+    "id": "shape",
+    "nameEn": "The Shape",
+    "nameRu": "Тень",
+    "aliases": ["Shape", "Michael Myers", "Myers"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "16 м",
+    "tipRu": "Не корми взгляд; в режиме Воплощения зла держи дистанцию и окна."
+  },
+  {
+    "id": "hag",
+    "nameEn": "The Hag",
+    "nameRu": "Ведьма",
+    "aliases": ["Hag", "Lisa Sherwood"],
+    "speed": "4.4 м/с",
+    "terrorRadius": "24 м",
+    "tipRu": "Подходи к крюкам вприсядку; сбивай ловушки, пока она занята погоней."
+  },
+  {
+    "id": "doctor",
+    "nameEn": "The Doctor",
+    "nameRu": "Доктор",
+    "aliases": ["Doctor", "Herman Carter"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Кидай паллеты заранее до шока; сбрасывай Безумие 3 сразу вне погони."
+  },
+  {
+    "id": "huntress",
+    "nameEn": "The Huntress",
+    "nameRu": "Охотница",
+    "aliases": ["Huntress", "Anna"],
+    "speed": "4.4 м/с",
+    "terrorRadius": "20 м",
+    "tipRu": "Держи высокие укрытия; не лочись в анимацию окна на её прямой линии."
+  },
+  {
+    "id": "cannibal",
+    "nameEn": "The Cannibal",
+    "nameRu": "Каннибал",
+    "aliases": ["Cannibal", "Bubba", "Leatherface"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Окна лучше паллет; не лезь толпой на крюк — он кладёт пилой всех."
+  },
+  {
+    "id": "nightmare",
+    "nameEn": "The Nightmare",
+    "nameRu": "Кошмар",
+    "aliases": ["Nightmare", "Freddy", "Freddy Krueger"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Просыпайся часами или хлопком; уходя в сон, следи за ловушками."
+  },
+  {
+    "id": "pig",
+    "nameEn": "The Pig",
+    "nameRu": "Свинья",
+    "aliases": ["Pig", "Amanda", "Amanda Young"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "24 м",
+    "tipRu": "Крути камеру у генов от засады; снимай активный капкан до 2.5 мин."
+  },
+  {
+    "id": "clown",
+    "nameEn": "The Clown",
+    "nameRu": "Клоун",
+    "aliases": ["Clown", "Jeffrey Hawk"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Кидай паллеты раньше под фиолетовым газом; не жадничай лишний круг."
+  },
+  {
+    "id": "spirit",
+    "nameEn": "The Spirit",
+    "nameRu": "Дух",
+    "aliases": ["Spirit", "Rin Yamaoka"],
+    "speed": "4.4 м/с",
+    "terrorRadius": "24 м",
+    "tipRu": "Слушай свист фазы, ходи шагом и не шуми в траве; путай следы."
+  },
+  {
+    "id": "legion",
+    "nameEn": "The Legion",
+    "nameRu": "Легион",
+    "aliases": ["Legion", "HUNK"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Держитесь врозь и не лечись до фулл-хп зря; чини гены раненым."
+  },
+  {
+    "id": "plague",
+    "nameEn": "The Plague",
+    "nameRu": "Чума",
+    "aliases": ["Plague", "Adiris"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Не очищайся без нужды; если очищаешься — бери дальний фонтан."
+  },
+  {
+    "id": "ghost-face",
+    "nameEn": "The Ghost Face",
+    "nameRu": "Гоуст Фейс",
+    "aliases": ["Ghost Face", "Ghostface", "Danny Johnson"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "24 м",
+    "tipRu": "Крути камеру и вскрывай взглядом в центре экрана; не сиди в открытую."
+  },
+  {
+    "id": "demogorgon",
+    "nameEn": "The Demogorgon",
+    "nameRu": "Демогоргон",
+    "aliases": ["Demogorgon", "Demo"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Уворачивайся вбок на рывке; сноси порталы у важных генераторов."
+  },
+  {
+    "id": "oni",
+    "nameEn": "The Oni",
+    "nameRu": "Они",
+    "aliases": ["Oni", "Kazan Yamaoka"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Не отдавай первый хит рано; в ярости жди повороты и окна, прячься."
+  },
+  {
+    "id": "deathslinger",
+    "nameEn": "The Deathslinger",
+    "nameRu": "Стрелок",
+    "aliases": ["Deathslinger", "Slinger", "Caleb Quinn"],
+    "speed": "4.4 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Не беги по прямой; ломай обзор за углы и рви цепь об укрытия."
+  },
+  {
+    "id": "executioner",
+    "nameEn": "The Executioner",
+    "nameRu": "Палач",
+    "aliases": ["Executioner", "Pyramid Head"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Не беги прямо к окнам и паллетам; уклоняйся от волны в сторону."
+  },
+  {
+    "id": "blight",
+    "nameEn": "The Blight",
+    "nameRu": "Мор",
+    "aliases": ["Blight", "Talbot Grimes"],
+    "speed": "4.4 м/с",
+    "terrorRadius": "40 м",
+    "tipRu": "Держись узких углов и двойных препятствий; уходи в сторону от рывка."
+  },
+  {
+    "id": "twins",
+    "nameEn": "The Twins",
+    "nameRu": "Близнецы",
+    "aliases": ["Twins", "Charlotte", "Victor"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Ходи парой, пинай Виктора после промаха; держи фулл-хп против слага."
+  },
+  {
+    "id": "trickster",
+    "nameEn": "The Trickster",
+    "nameRu": "Трюкач",
+    "aliases": ["Trickster", "Ji-Woon Hak"],
+    "speed": "4.4 м/с",
+    "terrorRadius": "24 м",
+    "tipRu": "Держи высокие стены и крутые углы; не открывайся на длинных прострелах."
+  },
+  {
+    "id": "nemesis",
+    "nameEn": "The Nemesis",
+    "nameRu": "Немезис",
+    "aliases": ["Nemesis", "Tyrant"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Не жми паллету на прямой под хлыст; экономь вакцины до поздней игры."
+  },
+  {
+    "id": "cenobite",
+    "nameEn": "The Cenobite",
+    "nameRu": "Сенобит",
+    "aliases": ["Cenobite", "Pinhead"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Решай шкатулку до охоты цепей — бери её в безопасном месте вне погони."
+  },
+  {
+    "id": "artist",
+    "nameEn": "The Artist",
+    "nameRu": "Художница",
+    "aliases": ["Artist", "Carmina Mora", "Lilith"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Уходи с цикла, когда ставит ворон; сбрасывай стаю шкафом или отпуском."
+  },
+  {
+    "id": "onryo",
+    "nameEn": "The Onryō",
+    "nameRu": "Онрё",
+    "aliases": ["Onryo", "Sadako", "Sadako Yamamura"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "24 м",
+    "tipRu": "Бери кассеты, чтобы сбить проклятие и выключить опасные ТВ рядом."
+  },
+  {
+    "id": "dredge",
+    "nameEn": "The Dredge",
+    "nameRu": "Грязь",
+    "aliases": ["Dredge", "Belial"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Запирай один из парных шкафов; при остатке в лупе меняй конструкцию."
+  },
+  {
+    "id": "mastermind",
+    "nameEn": "The Mastermind",
+    "nameRu": "Кукловод",
+    "aliases": ["Mastermind", "Wesker", "Albert Wesker"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "40 м",
+    "tipRu": "Ломай прямую линию от рывка за углом; береги спрей до макс. инфекции."
+  },
+  {
+    "id": "knight",
+    "nameEn": "The Knight",
+    "nameRu": "Рыцарь",
+    "aliases": ["Knight", "Tarhos Kovacs"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Меняй петлю при установке стража; снимай знамя или жди окно для сброса."
+  },
+  {
+    "id": "skull-merchant",
+    "nameEn": "The Skull Merchant",
+    "nameRu": "Торговка черепами",
+    "aliases": ["Skull Merchant", "Adriana Imai"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "24 м",
+    "tipRu": "Взламывай дроны и стой или приседай под лучом — так не копится захват."
+  },
+  {
+    "id": "singularity",
+    "nameEn": "The Singularity",
+    "nameRu": "Сингулярность",
+    "aliases": ["Singularity", "Hux", "HUX-7133"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Всегда носи ЭМИ и чисть себя/союзников от слипа вне прямой видимости."
+  },
+  {
+    "id": "xenomorph",
+    "nameEn": "The Xenomorph",
+    "nameRu": "Ксеноморф",
+    "aliases": ["Xenomorph", "Alien", "Xeno"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Ставь турели у генов и уходи вбок на ударе хвостом; не жадничай паллеты."
+  },
+  {
+    "id": "good-guy",
+    "nameEn": "The Good Guy",
+    "nameRu": "Хороший парень",
+    "aliases": ["Good Guy", "Chucky", "Tiffany Valentine"],
+    "speed": "4.4 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Следи за следами на полу в скрыте; ломай рывок резким поворотом за угол."
+  },
+  {
+    "id": "unknown",
+    "nameEn": "The Unknown",
+    "nameRu": "Неведомое",
+    "aliases": ["Unknown"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Смотри на него, чтобы снять слабость; избегай углов от рикошета сферы."
+  },
+  {
+    "id": "lich",
+    "nameEn": "The Lich",
+    "nameRu": "Лич",
+    "aliases": ["Lich", "Vecna"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Приседай под скелетов; следи за рукой мага и придерживай паллеты."
+  },
+  {
+    "id": "dark-lord",
+    "nameEn": "The Dark Lord",
+    "nameRu": "Тёмный Властелин",
+    "aliases": ["Dark Lord", "Dracula"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Не стой на линии огня в форме вампира; от волка уходи к высоким углам."
+  },
+  {
+    "id": "houndmaster",
+    "nameEn": "The Houndmaster",
+    "nameRu": "Егерь",
+    "aliases": ["Houndmaster", "Portia Maye"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Уходи вбок с трассы пса и бей его паллетой; не стой рядом у окон."
+  },
+  {
+    "id": "ghoul",
+    "nameEn": "The Ghoul",
+    "nameRu": "Гуль",
+    "aliases": ["Ghoul", "Ken Kaneki", "Rize Kamishiro", "Rize"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "40 м",
+    "tipRu": "Ломай прямую видимость на рывке кагунэ; держи тесные углы и паллеты."
+  },
+  {
+    "id": "animatronic",
+    "nameEn": "The Animatronic",
+    "nameRu": "Аниматроник",
+    "aliases": ["Animatronic", "Springtrap", "Glitchtrap", "William Afton"],
+    "speed": "4.4 м/с",
+    "terrorRadius": "24 м",
+    "tipRu": "Следи за дверьми охраны и топорной траекторией; снимай топор до лечения."
+  },
+  {
+    "id": "krasue",
+    "nameEn": "The Krasue",
+    "nameRu": "Красу",
+    "aliases": ["Krasue", "Burong Sukapat"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Меняй петлю против летающей головы и уклоняйся от выпада хлыста."
+  },
+  {
+    "id": "first",
+    "nameEn": "The First",
+    "nameRu": "Первый",
+    "aliases": ["First", "Henry Creel", "Subject 001", "One"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Следи за зоной лоз на полу и вратами Изнанки; уходи до заряда атаки."
+  },
+  {
+    "id": "slasher",
+    "nameEn": "The Slasher",
+    "nameRu": "Слэшер",
+    "aliases": ["Slasher", "Jason", "Jason Voorhees"],
+    "speed": "4.4 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Не стой в открытую против ускорения; играй через окна и связки паллет."
+  },
+  {
+    "id": "judgment",
+    "nameEn": "The Judgment",
+    "nameRu": "Суд",
+    "aliases": ["Judgment"],
+    "speed": "4.4 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Выходи из луча света вбок; не копи метки ереси перед Изгнанием."
+  },
+  {
+    "id": "terrifier",
+    "nameEn": "The Terrifier",
+    "nameRu": "Ужасающий",
+    "aliases": ["Terrifier", "Art the Clown", "Art"],
+    "speed": "4.6 м/с",
+    "terrorRadius": "32 м",
+    "tipRu": "Не задерживайся на открытых прострелах; заранее меняй безопасные петли."
+  }
+]

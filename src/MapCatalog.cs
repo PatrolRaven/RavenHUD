@@ -14,7 +14,8 @@ internal sealed record MapEntry(
     string Shape,
     int MainPos,
     int ShackPos,
-    string NotesRu)
+    string NotesRu,
+    string Anchor12Ru = "")
 {
     public string DisplayName(bool russian) => russian ? NameRu : NameEn;
     public string DisplayRealm(bool russian) => russian ? RealmRu : RealmEn;
@@ -25,8 +26,24 @@ internal sealed class MapCatalog
 {
     private static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".webp"];
     private readonly List<MapEntry> entries = [];
+    private readonly object fileCacheSync = new();
+    private readonly Dictionary<string, string?> resolvedImageCache = new(StringComparer.OrdinalIgnoreCase);
+    private string? cachedMapsDir;
+    private bool fileCacheLoaded;
+    private (string FullPath, string NormalizedStem)[] cachedMapFiles = [];
 
     public IReadOnlyList<MapEntry> Maps => entries;
+
+    public void InvalidateCustomMapsCache()
+    {
+        lock (fileCacheSync)
+        {
+            cachedMapsDir = null;
+            fileCacheLoaded = false;
+            cachedMapFiles = [];
+            resolvedImageCache.Clear();
+        }
+    }
 
     public static string GetDefaultCustomMapsDir() => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -62,11 +79,13 @@ internal sealed class MapCatalog
                 int mainPos = el.TryGetProperty("mainPos", out JsonElement mpEl) ? mpEl.GetInt32() : 12;
                 int shackPos = el.TryGetProperty("shackPos", out JsonElement spEl) ? spEl.GetInt32() : 6;
                 string notesRu = el.TryGetProperty("notesRu", out JsonElement nrEl) ? nrEl.GetString() ?? "" : "";
-                entries.Add(new MapEntry(id, realmEn, realmRu, nameEn, nameRu, aliases, shape, mainPos, shackPos, notesRu));
+                string anchor12Ru = el.TryGetProperty("anchor12Ru", out JsonElement a12El) ? a12El.GetString() ?? "" : "";
+                entries.Add(new MapEntry(id, realmEn, realmRu, nameEn, nameRu, aliases, shape, mainPos, shackPos, notesRu, anchor12Ru));
             }
         }
-        catch
+        catch (Exception ex)
         {
+            AppLogger.Warn($"Не удалось загрузить каталог карт ({jsonPath}).", ex);
         }
     }
 
@@ -143,44 +162,35 @@ internal sealed class MapCatalog
         return bestScore >= 0.72 ? bestFuzzy : null;
     }
 
-    public int CountCustomMapFiles(string? customMapsDir)
-    {
-        string dir = ResolveMapsDirectory(customMapsDir);
-        if (!Directory.Exists(dir))
-            return 0;
-
-        try
-        {
-            return Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories)
-                .Count(IsImageFile);
-        }
-        catch
-        {
-            return 0;
-        }
-    }
+    public int CountCustomMapFiles(string? customMapsDir) =>
+        EnsureCustomMapFilesLoaded(ResolveMapsDirectory(customMapsDir)).Length;
 
     public string? ResolveCustomMapImage(MapEntry map, string? customMapsDir)
     {
         string dir = ResolveMapsDirectory(customMapsDir);
-        if (!Directory.Exists(dir))
-            return null;
-
-        try
+        lock (fileCacheSync)
         {
+            (string FullPath, string NormalizedStem)[] files = EnsureCustomMapFilesLoadedLocked(dir);
+            if (files.Length == 0)
+                return null;
+
+            if (resolvedImageCache.TryGetValue(map.Id, out string? cached))
+                return cached;
+
             string[] candidates = CandidateStrings(map).ToArray();
             string normId = Normalize(map.Id);
             string? bestPath = null;
             int bestRank = 0;
 
-            foreach (string file in Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories))
+            for (int i = 0; i < files.Length; i++)
             {
-                if (!IsImageFile(file))
-                    continue;
-
-                string stem = Normalize(Path.GetFileNameWithoutExtension(file));
+                string file = files[i].FullPath;
+                string stem = files[i].NormalizedStem;
                 if (stem == normId || candidates.Any(c => c == stem))
-                    return file;
+                {
+                    bestPath = file;
+                    break;
+                }
 
                 foreach (string cand in candidates)
                 {
@@ -192,12 +202,50 @@ internal sealed class MapCatalog
                 }
             }
 
+            resolvedImageCache[map.Id] = bestPath;
             return bestPath;
         }
-        catch
+    }
+
+    private (string FullPath, string NormalizedStem)[] EnsureCustomMapFilesLoaded(string dir)
+    {
+        lock (fileCacheSync)
+            return EnsureCustomMapFilesLoadedLocked(dir);
+    }
+
+    private (string FullPath, string NormalizedStem)[] EnsureCustomMapFilesLoadedLocked(string dir)
+    {
+        if (fileCacheLoaded && string.Equals(cachedMapsDir, dir, StringComparison.OrdinalIgnoreCase))
+            return cachedMapFiles;
+
+        cachedMapsDir = dir;
+        fileCacheLoaded = true;
+        resolvedImageCache.Clear();
+
+        if (!Directory.Exists(dir))
         {
-            return null;
+            cachedMapFiles = [];
+            return cachedMapFiles;
         }
+
+        try
+        {
+            List<(string FullPath, string NormalizedStem)> files = [];
+            foreach (string file in Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories))
+            {
+                if (!IsImageFile(file))
+                    continue;
+                files.Add((file, Normalize(Path.GetFileNameWithoutExtension(file))));
+            }
+            cachedMapFiles = files.ToArray();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogRateLimited("map-catalog-scan", $"Не удалось проиндексировать папку карт ({dir}).", ex);
+            cachedMapFiles = [];
+        }
+
+        return cachedMapFiles;
     }
 
     public static string ResolveMapsDirectory(string? configuredDir) =>
@@ -227,7 +275,16 @@ internal sealed class MapCatalog
                 continue;
             if (char.IsLetterOrDigit(ch))
             {
-                sb.Append(ch == 'ё' ? 'е' : ch);
+                char mapped = ch switch
+                {
+                    'ё' => 'е',
+                    'é' or 'è' or 'ê' or 'ë' => 'e',
+                    'á' or 'à' or 'â' or 'ä' => 'a',
+                    'ó' or 'ò' or 'ô' or 'ö' => 'o',
+                    'ú' or 'ù' or 'û' or 'ü' => 'u',
+                    _ => ch
+                };
+                sb.Append(mapped);
                 prevSpace = false;
             }
             else if (!prevSpace)

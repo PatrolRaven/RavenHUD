@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -8,6 +9,10 @@ namespace RavenHud;
 
 internal static class CatalogDownloader
 {
+    private const int MaxParallelism = 6;
+    private const int MaxAttempts = 3;
+    private static readonly int[] RetryDelaysMs = [400, 1000];
+
     private static readonly HttpClient Http = new()
     {
         Timeout = TimeSpan.FromSeconds(30)
@@ -15,7 +20,7 @@ internal static class CatalogDownloader
 
     static CatalogDownloader()
     {
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("RavenHUD/1.0");
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd($"RavenHUD/{UpdateService.CurrentVersionTag}");
     }
 
     public static async Task<(int Downloaded, int Verified, int Total)> EnsureCatalogAsync(
@@ -54,32 +59,108 @@ internal static class CatalogDownloader
         int verified = 0;
         int done = 0;
 
-        foreach ((string image, string expectedHash) in uniqueFiles)
+        using SemaphoreSlim sem = new(MaxParallelism);
+        Task[] tasks = uniqueFiles.Select(async item =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            string targetPath = Path.Combine(catalogDir, image);
-
-            if (File.Exists(targetPath) && HashMatches(File.ReadAllBytes(targetPath), expectedHash))
+            await sem.WaitAsync(cancellationToken);
+            try
             {
-                verified++;
-                done++;
-                progress?.Report((done, total));
-                continue;
+                cancellationToken.ThrowIfCancellationRequested();
+                string targetPath = Path.Combine(catalogDir, item.Image);
+
+                if (File.Exists(targetPath))
+                {
+                    try
+                    {
+                        byte[] existing = await File.ReadAllBytesAsync(targetPath, cancellationToken);
+                        if (HashMatches(existing, item.Sha256))
+                        {
+                            Interlocked.Increment(ref verified);
+                            int curVerified = Interlocked.Increment(ref done);
+                            progress?.Report((curVerified, total));
+                            return;
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLogger.LogRateLimited($"cat-read-{item.Image}", $"Не удалось прочитать существующий значок {item.Image}; перекачиваем.", ex);
+                    }
+                }
+
+                string url = baseUrl + Uri.EscapeDataString(item.Image);
+                byte[] data = await DownloadWithRetryAsync(url, item.Image, cancellationToken);
+                if (!HashMatches(data, item.Sha256))
+                    throw new InvalidDataException($"SHA-256 не совпал для {item.Image}.");
+
+                string tmpPath = targetPath + $".{Guid.NewGuid():N}.tmp";
+                try
+                {
+                    await File.WriteAllBytesAsync(tmpPath, data, cancellationToken);
+                    File.Move(tmpPath, targetPath, overwrite: true);
+                }
+                finally
+                {
+                    if (File.Exists(tmpPath))
+                    {
+                        try { File.Delete(tmpPath); } catch { }
+                    }
+                }
+
+                Interlocked.Increment(ref downloaded);
+                int curDone = Interlocked.Increment(ref done);
+                progress?.Report((curDone, total));
             }
+            finally
+            {
+                sem.Release();
+            }
+        }).ToArray();
 
-            string url = baseUrl + Uri.EscapeDataString(image);
-            byte[] data = await Http.GetByteArrayAsync(url, cancellationToken);
-            if (!HashMatches(data, expectedHash))
-                throw new InvalidDataException($"SHA-256 не совпал для {image}.");
-
-            await File.WriteAllBytesAsync(targetPath, data, cancellationToken);
-            downloaded++;
-            done++;
-            progress?.Report((done, total));
-        }
-
+        await Task.WhenAll(tasks);
         return (downloaded, verified, total);
     }
+
+    private static async Task<byte[]> DownloadWithRetryAsync(string url, string label, CancellationToken ct)
+    {
+        for (int attempt = 1; attempt <= MaxAttempts; attempt++)
+        {
+            try
+            {
+                using HttpResponseMessage response = await Http.GetAsync(url, ct);
+                if (IsTransientStatus(response.StatusCode) && attempt < MaxAttempts)
+                {
+                    AppLogger.Warn($"Временная ошибка HTTP {(int)response.StatusCode} при загрузке {label} (попытка {attempt}/{MaxAttempts}).");
+                    await Task.Delay(RetryDelaysMs[attempt - 1], ct);
+                    continue;
+                }
+                response.EnsureSuccessStatusCode();
+                return await response.Content.ReadAsByteArrayAsync(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (attempt < MaxAttempts && ex is HttpRequestException or TaskCanceledException or IOException)
+            {
+                AppLogger.Warn($"Повтор загрузки {label} (попытка {attempt}/{MaxAttempts}).", ex);
+                await Task.Delay(RetryDelaysMs[attempt - 1], ct);
+            }
+        }
+
+        throw new HttpRequestException($"Не удалось загрузить {label} после {MaxAttempts} попыток.");
+    }
+
+    private static bool IsTransientStatus(HttpStatusCode status) =>
+        status is HttpStatusCode.RequestTimeout
+            or HttpStatusCode.TooManyRequests
+            or HttpStatusCode.InternalServerError
+            or HttpStatusCode.BadGateway
+            or HttpStatusCode.ServiceUnavailable
+            or HttpStatusCode.GatewayTimeout;
 
     private static bool HashMatches(byte[] data, string expectedHex) =>
         string.Equals(Convert.ToHexString(SHA256.HashData(data)), expectedHex, StringComparison.OrdinalIgnoreCase);

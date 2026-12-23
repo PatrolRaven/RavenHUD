@@ -175,7 +175,7 @@
         <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Background="#1A1B1C">
             <DockPanel VerticalAlignment="Center" Margin="20,0">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="VersionLabel" Text="v1.3.0" Foreground="{StaticResource Muted}"
+                    <TextBlock x:Name="VersionLabel" Text="" Foreground="{StaticResource Muted}"
                                FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <Button x:Name="UpdateButton" Content="Проверить обновления" Style="{StaticResource Action}"
                             Click="CheckUpdatesClick" Padding="11,6"/>
@@ -228,6 +228,19 @@
 
                             <!-- TAB 1: ОВЕРЛЕЙ -->
                             <StackPanel x:Name="OverlayTabPanel">
+                                <TextBlock Text="Быстрые пресеты" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
+                                <UniformGrid Columns="3" Margin="0,0,0,12">
+                                    <Button Content="Компактный" Style="{StaticResource Action}" Padding="4,6" FontSize="11.5"
+                                            Click="ApplyCompactPresetClick" Margin="0,0,3,0"
+                                            ToolTip="Карточки, Стекло, иконки 30, без текста, масштаб 95%, прозрачность 75%, скрытый заголовок"/>
+                                    <Button Content="Баланс" Style="{StaticResource Action}" Padding="4,6" FontSize="11.5"
+                                            Click="ApplyBalancedPresetClick" Margin="2,0,2,0"
+                                            ToolTip="Карточки, Классика, иконки 36, текст 9, масштаб 100%, прозрачность 88%"/>
+                                    <Button Content="Читаемый" Style="{StaticResource Action}" Padding="4,6" FontSize="11.5"
+                                            Click="ApplyReadablePresetClick" Margin="3,0,0,0"
+                                            ToolTip="Колонка, Контраст, иконки 42, текст 11, масштаб 105%, прозрачность 94%"/>
+                                </UniformGrid>
+
                                 <TextBlock Text="Компоновка" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
                                 <UniformGrid Columns="2" Margin="0,0,0,12">
                                     <RadioButton x:Name="Cards" Content="Карточки" GroupName="Layout" IsChecked="True"
@@ -310,6 +323,10 @@
                                 <CheckBox x:Name="ShowPerkSummaryCheck" Content="Сводка ключевых перков в шапке"
                                           IsChecked="True" FontSize="12" Margin="0,0,0,6"
                                           Checked="PreviewChanged" Unchecked="PreviewChanged"/>
+                                <CheckBox x:Name="ShowKillerHintCheck" Content="Шпаргалка Убийцы в оверлее"
+                                          IsChecked="True" FontSize="12" Margin="0,0,0,6"
+                                          Checked="PreviewChanged" Unchecked="PreviewChanged"
+                                          ToolTip="Показывает скорость, радиус террора и короткий совет, если Убийца раскрыт в Match Details"/>
                                 <CheckBox x:Name="HideHeaderCheck" Content="Скрывать заголовок «КОМАНДА»"
                                           IsChecked="False" FontSize="12" Margin="0,0,0,2"
                                           Checked="PreviewChanged" Unchecked="PreviewChanged"/>
@@ -375,9 +392,13 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <CheckBox x:Name="MapAutoOcrCheck" Content="Автоопределение карты из Tab (OCR)"
+                                <CheckBox x:Name="MapAutoOcrCheck" Content="Автоопределение карты (интро + Tab)"
                                           IsChecked="True" FontSize="12" Margin="0,0,0,5"
                                           Checked="MapSettingsChanged" Unchecked="MapSettingsChanged"/>
+                                <CheckBox x:Name="MapIntroBoostCheck" Content="Увеличивать карту в начале матча (12 с)"
+                                          IsChecked="True" FontSize="12" Margin="0,0,0,5"
+                                          Checked="MapSettingsChanged" Unchecked="MapSettingsChanged"
+                                          ToolTip="Временно увеличивает мини-карту с золотой рамкой на 12 секунд после автоопределения новой карты"/>
                                 <CheckBox x:Name="MapShowClockCheck" Content="Доп. циферблат 1–12 поверх картинки"
                                           IsChecked="False" FontSize="12" Margin="0,0,0,5"
                                           Checked="MapSettingsChanged" Unchecked="MapSettingsChanged"
@@ -447,8 +468,38 @@
                                           IsChecked="True" FontSize="12" Margin="0,0,0,7"
                                           Checked="SettingsToggleChanged" Unchecked="SettingsToggleChanged"/>
                                 <CheckBox x:Name="StartWithWindowsCheck" Content="Запускать с Windows (в трее)"
-                                          IsChecked="False" FontSize="12" Margin="0,0,0,2"
+                                          IsChecked="False" FontSize="12" Margin="0,0,0,14"
                                           Checked="StartWithWindowsChanged" Unchecked="StartWithWindowsChanged"/>
+
+                                <TextBlock Text="Веб-компаньон (2-й монитор / телефон)" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
+                                <ToggleButton x:Name="WebCompanionToggle" Content="Веб-компаньон: выкл."
+                                              Style="{StaticResource ToggleAction}" Margin="0,0,0,7"
+                                              Checked="WebCompanionSettingsChanged" Unchecked="WebCompanionSettingsChanged"
+                                              ToolTip="Локальный веб-сервер (127.0.0.1 или LAN Wi-Fi) — решает Exclusive Fullscreen и 0% DWM-оверлея"/>
+                                <CheckBox x:Name="WebCompanionLanCheck" Content="Доступ с телефона (Wi-Fi / LAN)"
+                                          IsChecked="False" FontSize="12" Margin="0,0,0,8"
+                                          Checked="WebCompanionSettingsChanged" Unchecked="WebCompanionSettingsChanged"
+                                          ToolTip="Открыть доступ в локальной Wi-Fi сети (0.0.0.0) и показать QR-код для телефона"/>
+                                <Border x:Name="WebCompanionInfoPanel" Background="#141516" BorderBrush="{StaticResource Line}"
+                                        BorderThickness="1" CornerRadius="6" Padding="10,9" Margin="0,0,0,4" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock x:Name="WebCompanionUrlText" Text="http://127.0.0.1:27410/"
+                                                   FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Accent}"
+                                                   TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
+                                        <UniformGrid Columns="2" Margin="0,0,0,8">
+                                            <Button Content="Открыть" Style="{StaticResource Action}" Padding="6,5" FontSize="11.5"
+                                                    Click="OpenWebCompanionClick" Margin="0,0,3,0"/>
+                                            <Button x:Name="CopyWebUrlButton" Content="Копировать" Style="{StaticResource Action}" Padding="6,5" FontSize="11.5"
+                                                    Click="CopyWebCompanionUrlClick" Margin="3,0,0,0"/>
+                                        </UniformGrid>
+                                        <Border Background="#FFFFFF" CornerRadius="5" Padding="6" HorizontalAlignment="Center" Margin="0,0,0,4">
+                                            <Image x:Name="WebCompanionQrImage" Width="132" Height="132" Stretch="Uniform"
+                                                   RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                                        </Border>
+                                        <TextBlock x:Name="WebCompanionHintText" Text="Отсканируй камерой телефона в той же Wi-Fi сети"
+                                                   FontSize="10.5" Foreground="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
 
                             <!-- TAB 3: ЭТАЛОНЫ -->
@@ -465,6 +516,10 @@
                                 <Button x:Name="DownloadCatalogButton" Content="Скачать / проверить каталог (179)"
                                         Style="{StaticResource Action}" HorizontalAlignment="Stretch"
                                         Click="DownloadCatalog" Margin="0,0,0,7"/>
+                                <Button x:Name="CaptureLayoutButton" Content="Взять эталон из окна игры"
+                                        Style="{StaticResource Action}" HorizontalAlignment="Stretch"
+                                        Click="CaptureLayoutReferenceClick" Margin="0,0,0,7"
+                                        ToolTip="Захватить текущий кадр Match Details → Players напрямую из окна Dead by Daylight"/>
                                 <Button x:Name="PickLayoutButton" Content="Указать эталон Match Details…"
                                         Style="{StaticResource Action}" HorizontalAlignment="Stretch"
                                         Click="PickLayoutReference" Margin="0,0,0,14"
@@ -506,8 +561,13 @@
                 <Border x:Name="SetupBanner" Grid.Row="0" Background="#241F19" BorderBrush="#7A5D3B"
                         BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,12" Visibility="Collapsed">
                     <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="Выбрать эталон…" Style="{StaticResource Action}"
-                                Padding="10,5" FontSize="12" Click="PickLayoutReference" Margin="12,0,0,0"/>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <Button x:Name="BannerCaptureLayoutButton" Content="Взять эталон из окна игры" Style="{StaticResource Action}"
+                                    Padding="10,5" FontSize="12" Click="CaptureLayoutReferenceClick" Margin="0,0,6,0"
+                                    ToolTip="Захватить текущий кадр Match Details → Players напрямую из окна игры"/>
+                            <Button Content="Выбрать эталон…" Style="{StaticResource Action}"
+                                    Padding="10,5" FontSize="12" Click="PickLayoutReference"/>
+                        </StackPanel>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="Быстрая настройка: остался 1 шаг" FontWeight="SemiBold"
                                        FontSize="12.5" Foreground="{StaticResource Accent}"/>

@@ -23,9 +23,9 @@ internal static class SettingsStore
                     return loaded;
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Fall back to defaults if the local settings file is unreadable.
+            AppLogger.Warn($"Не удалось прочитать настройки ({SettingsPath}); используются значения по умолчанию.", ex);
         }
         return new UserSettings();
     }
@@ -39,9 +39,9 @@ internal static class SettingsStore
                 Directory.CreateDirectory(dir);
             File.WriteAllText(SettingsPath, JsonSerializer.Serialize(settings, JsonOptions));
         }
-        catch
+        catch (Exception ex)
         {
-            // Saving preferences should never interrupt the UI.
+            AppLogger.LogRateLimited("settings-save", $"Не удалось сохранить настройки ({SettingsPath}).", ex);
         }
     }
 }

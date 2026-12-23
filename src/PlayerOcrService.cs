@@ -82,6 +82,89 @@ internal sealed partial class PlayerOcrService
         return result;
     }
 
+    public async Task<KillerEntry?> ReadKillerNameFromBgraAsync(
+        byte[] bgra,
+        int width,
+        int height,
+        IReadOnlyList<(int RowNumber, int Rx, int Ry)> rowAnchors,
+        KillerCatalog killerCatalog)
+    {
+        if (!IsAvailable || width < 320 || height < 200 || bgra.Length < width * height * 4
+            || rowAnchors.Count == 0 || killerCatalog.Killers.Count == 0)
+            return null;
+
+        // Anchor Row 5 (Killer) directly from survivor row origins (152px row pitch, +166px after Row 4 to top of hook/text).
+        double avgRx = rowAnchors.Average(a => a.Rx);
+        double avgRow4Ry = rowAnchors.Average(a => a.Ry + (4 - a.RowNumber) * 152.0);
+        int rx = (int)Math.Round(avgRx);
+        int killerTopY = (int)Math.Round(avgRow4Ry + 166.0);
+
+        int stripX0 = Math.Clamp(rx + 42, 0, width - 1);
+        int stripX1 = Math.Clamp(rx + 740, stripX0 + 1, width);
+        int stripY0 = Math.Clamp(killerTopY - 12, 0, height - 1);
+        int stripY1 = Math.Clamp(killerTopY + 46, stripY0 + 1, height);
+        int stripW = stripX1 - stripX0;
+        int stripH = stripY1 - stripY0;
+        if (stripW < 40 || stripH < 20)
+            return null;
+
+        int bandY0 = Math.Clamp(killerTopY - 4, stripY0, stripY1 - 1);
+        int bandY1 = Math.Clamp(killerTopY + 40, bandY0 + 1, stripY1);
+        int[] colMaxLum = new int[stripW];
+        for (int dx = 0; dx < stripW; dx++)
+        {
+            int maxL = 0;
+            int px = stripX0 + dx;
+            for (int py = bandY0; py < bandY1; py++)
+            {
+                int idx = (py * width + px) * 4;
+                int lum = (bgra[idx + 2] * 77 + bgra[idx + 1] * 150 + bgra[idx] * 29) >> 8;
+                if (lum > maxL) maxL = lum;
+            }
+            colMaxLum[dx] = maxL;
+        }
+
+        List<(int start, int end)> brightSpans = FindSpans(colMaxLum, minLum: 192, maxGap: 14);
+        if (brightSpans.Count == 0)
+            return null;
+
+        // Skip optional crossplay globe icon (same slot as survivor rows).
+        int nameSpanIdx = 0;
+        if (brightSpans.Count >= 2)
+        {
+            var first = brightSpans[0];
+            var second = brightSpans[1];
+            int firstW = first.end - first.start;
+            int gap = second.start - first.end;
+            if (first.start >= 21 && first.start <= 42 && firstW <= 34 && gap >= 12 && second.start >= 58 && second.start <= 96)
+                nameSpanIdx = 1;
+        }
+
+        var nameSpan = brightSpans[nameSpanIdx];
+        int cropX0 = Math.Max(stripX0, stripX0 + nameSpan.start - 8);
+        int cropX1 = Math.Min(stripX1, stripX0 + nameSpan.end + 8);
+        if (cropX1 - cropX0 < 24)
+            return null;
+
+        if (enEngine is not null)
+        {
+            string enRaw = await RecognizeCropAsync(bgra, width, height, cropX0, stripY0, cropX1, stripY1, enEngine, lumFloor: 105, gain: 2.2);
+            KillerEntry? enMatch = killerCatalog.MatchFromOcrText(enRaw);
+            if (enMatch is not null)
+                return enMatch;
+        }
+
+        if (ruEngine is not null)
+        {
+            string ruRaw = await RecognizeCropAsync(bgra, width, height, cropX0, stripY0, cropX1, stripY1, ruEngine, lumFloor: 105, gain: 2.2);
+            KillerEntry? ruMatch = killerCatalog.MatchFromOcrText(ruRaw);
+            if (ruMatch is not null)
+                return ruMatch;
+        }
+
+        return null;
+    }
+
     private async Task<PlayerIdentity> ReadSingleRowAsync(byte[] bgra, int width, int height, int rx, int ry)
     {
         int stripX0 = Math.Clamp(rx + 42, 0, width - 1);
@@ -328,7 +411,7 @@ internal sealed partial class PlayerOcrService
         return (bgra[i + 2] * 77 + bgra[i + 1] * 150 + bgra[i] * 29) / 256.0;
     }
 
-    private static string? NormalizeCharacterName(string raw)
+    internal static string? NormalizeCharacterName(string raw)
     {
         string cleaned = StripPing(raw).Trim(' ', '.', ',', '-', '_', '|', '·', '•', ':', ';');
         if (string.IsNullOrWhiteSpace(cleaned) || cleaned.Length < 2)
@@ -361,7 +444,7 @@ internal sealed partial class PlayerOcrService
         return CultureInfo.InvariantCulture.TextInfo.ToTitleCase(compactNorm.ToLowerInvariant());
     }
 
-    private static string? PickBestNickname(string enRaw, string ruRaw)
+    internal static string? PickBestNickname(string enRaw, string ruRaw)
     {
         string en = CleanNickname(enRaw);
         string ru = CleanNickname(ruRaw);

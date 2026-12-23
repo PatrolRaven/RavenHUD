@@ -1,9 +1,6 @@
-using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Interop;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
@@ -20,224 +17,116 @@ internal readonly record struct MapOverlayOptions(
     int RotationDegrees,
     bool ShowClockDial,
     string Theme,
-    bool DragMode);
+    bool DragMode,
+    bool IntroBoostActive = false);
 
-internal sealed class MapOverlayWindow : Window
+internal sealed class MapOverlayWindow : OverlayWindowBase
 {
-    private readonly Border panel = new()
-    {
-        CornerRadius = new CornerRadius(8),
-        BorderBrush = Ink("#A57C6248"),
-        BorderThickness = new Thickness(1),
-        Padding = new Thickness(10, 8, 10, 9)
-    };
-    private readonly Dictionary<string, BitmapSource?> imageCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, BitmapSource[]> imageCache = new(StringComparer.OrdinalIgnoreCase);
 
     private string? renderKey;
     private Size naturalSize;
-    private bool? currentClickThrough;
-    private bool dragModeActive;
-
-    internal bool IsDragging { get; private set; }
-    public event Action<Point>? PositionDragged;
 
     internal MapOverlayWindow()
+        : base("RavenHUD — мини-карта", new Thickness(10, 8, 10, 9))
     {
-        Title = "RavenHUD — мини-карта";
-        WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.NoResize;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
-        ShowInTaskbar = false;
-        ShowActivated = false;
-        Focusable = false;
-        IsHitTestVisible = false;
-        SizeToContent = SizeToContent.WidthAndHeight;
-        FontFamily = new FontFamily("Segoe UI");
-        Content = panel;
-        SourceInitialized += (_, _) => SetClickThrough(!dragModeActive);
-        MouseLeftButtonDown += OnOverlayMouseDown;
     }
 
     internal void ClearImageCache() => imageCache.Clear();
 
     internal Size UpdateMap(MapOverlayOptions opts)
     {
-        dragModeActive = opts.DragMode;
-        SetClickThrough(!opts.DragMode);
+        SetDragMode(opts.DragMode);
 
-        string newKey = $"{opts.Map?.Id}|{opts.CustomImagePath}|{opts.IsAutoDetected}|{opts.RussianNames}|{opts.Size:0}|{opts.RotationDegrees}|{opts.ShowClockDial}|{opts.Theme}|{opts.DragMode}";
+        double effectiveOpacity = opts.IntroBoostActive ? Math.Max(opts.Opacity, 0.94) : opts.Opacity;
+        string newKey = $"{opts.Map?.Id}|{opts.CustomImagePath}|{opts.IsAutoDetected}|{opts.RussianNames}|{opts.Size:0}|{opts.RotationDegrees}|{opts.ShowClockDial}|{opts.Theme}|{opts.DragMode}|{opts.IntroBoostActive}";
         if (renderKey != newKey)
         {
             renderKey = newKey;
-            ApplyOuterTheme(opts);
+            ApplyOuterTheme(opts.Theme, effectiveOpacity, opts.DragMode);
+            if (opts.IntroBoostActive && !opts.DragMode)
+            {
+                panel.BorderBrush = Ink("#FFFFCC66");
+                panel.BorderThickness = new Thickness(1.8);
+            }
             panel.Child = BuildContent(opts);
             panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             naturalSize = panel.DesiredSize;
         }
         else
         {
-            ApplyOuterBackground(opts);
+            ApplyOuterBackground(opts.Theme, effectiveOpacity);
         }
 
         return naturalSize;
     }
 
-    private void ApplyOuterTheme(MapOverlayOptions opts)
-    {
-        ApplyOuterBackground(opts);
-        if (opts.DragMode)
-        {
-            panel.BorderBrush = Ink("#FFEFC388");
-            panel.BorderThickness = new Thickness(1.5);
-            panel.CornerRadius = new CornerRadius(8);
-            Cursor = Cursors.SizeAll;
-            return;
-        }
-
-        Cursor = Cursors.Arrow;
-        switch (opts.Theme)
-        {
-            case "Glass":
-                panel.BorderBrush = Ink("#2AFFFFFF");
-                panel.BorderThickness = new Thickness(1);
-                panel.CornerRadius = new CornerRadius(10);
-                break;
-            case "Contrast":
-                panel.BorderBrush = Ink("#D8A68253");
-                panel.BorderThickness = new Thickness(1.5);
-                panel.CornerRadius = new CornerRadius(7);
-                break;
-            default:
-                panel.BorderBrush = Ink("#A57C6248");
-                panel.BorderThickness = new Thickness(1);
-                panel.CornerRadius = new CornerRadius(8);
-                break;
-        }
-    }
-
-    private void ApplyOuterBackground(MapOverlayOptions opts)
-    {
-        double alphaFactor = opts.Theme switch
-        {
-            "Glass" => opts.Opacity * 0.62,
-            "Contrast" => Math.Min(1.0, opts.Opacity * 1.12),
-            _ => opts.Opacity
-        };
-        byte a = (byte)Math.Round(Math.Clamp(alphaFactor, 0.12, 1.0) * 255);
-        Color baseColor = opts.Theme switch
-        {
-            "Glass" => Color.FromArgb(a, 14, 16, 20),
-            "Contrast" => Color.FromArgb(a, 9, 10, 12),
-            _ => Color.FromArgb(a, 19, 21, 24)
-        };
-        panel.Background = new SolidColorBrush(baseColor);
-    }
-
-    internal void MoveTo(Point physicalPixels, bool topmost)
-    {
-        if (currentClickThrough is null)
-            SetClickThrough(!dragModeActive);
-
-        const uint noSize = 0x0001;
-        const uint noZOrder = 0x0004;
-        const uint noActivate = 0x0010;
-        nint hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == 0)
-            return;
-
-        if (topmost)
-        {
-            Topmost = true;
-            SetWindowPos(hwnd, new nint(-1),
-                (int)Math.Round(physicalPixels.X), (int)Math.Round(physicalPixels.Y), 0, 0,
-                noSize | noActivate);
-        }
-        else
-        {
-            Topmost = false;
-            SetWindowPos(hwnd, 0,
-                (int)Math.Round(physicalPixels.X), (int)Math.Round(physicalPixels.Y), 0, 0,
-                noSize | noZOrder | noActivate);
-        }
-    }
-
-    private void SetClickThrough(bool clickThrough)
-    {
-        if (currentClickThrough == clickThrough)
-            return;
-
-        nint hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == 0)
-            return;
-
-        const int gwlExStyle = -20;
-        const int wsExTransparent = 0x00000020;
-        const int wsExToolWindow = 0x00000080;
-        const int wsExNoActivate = 0x08000000;
-        int exStyle = GetWindowLong(hwnd, gwlExStyle);
-        if (clickThrough)
-            exStyle |= wsExTransparent | wsExToolWindow | wsExNoActivate;
-        else
-            exStyle = (exStyle | wsExToolWindow) & ~(wsExTransparent | wsExNoActivate);
-
-        SetWindowLong(hwnd, gwlExStyle, exStyle);
-        IsHitTestVisible = !clickThrough;
-        Focusable = !clickThrough;
-        currentClickThrough = clickThrough;
-    }
-
-    private void OnOverlayMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (!dragModeActive || e.ChangedButton != MouseButton.Left)
-            return;
-
-        IsDragging = true;
-        try
-        {
-            DragMove();
-            nint hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd != 0 && GetWindowRect(hwnd, out RECT rect))
-                PositionDragged?.Invoke(new Point(rect.Left, rect.Top));
-        }
-        catch
-        {
-        }
-        finally
-        {
-            IsDragging = false;
-        }
-    }
-
     private StackPanel BuildContent(MapOverlayOptions opts)
     {
-        double canvasSize = Math.Clamp(opts.Size, 150, 420);
-        StackPanel root = new() { Width = canvasSize };
+        double rawSize = opts.IntroBoostActive ? Math.Min(420, opts.Size * 1.20) : opts.Size;
+        double canvasSize = Math.Clamp(rawSize, 150, 420);
+
+        BitmapSource[] customFrames = !string.IsNullOrWhiteSpace(opts.CustomImagePath)
+            ? LoadCustomImageFrames(opts.CustomImagePath)
+            : [];
+        bool isDualFloor = customFrames.Length >= 2;
+        double tileSize = Math.Clamp(Math.Round(canvasSize * 0.82), 130, 260);
+        const double floorGap = 6;
+        double contentWidth = isDualFloor ? tileSize * 2 + floorGap : canvasSize;
+
+        StackPanel root = new() { Width = contentWidth };
 
         // Header row
         DockPanel header = new() { Margin = new Thickness(0, 0, 0, 6) };
         string badgeText = opts.DragMode
             ? "ПЕРЕТАЩИ"
-            : opts.RotationDegrees != 0
-                ? $"{(opts.IsAutoDetected ? "АВТО" : "КАРТА")} · {opts.RotationDegrees}°"
-                : (opts.IsAutoDetected ? "АВТО" : "КАРТА");
-        TextBlock badge = new()
+            : opts.IntroBoostActive
+                ? (opts.RotationDegrees != 0 ? $"СТАРТ · {opts.RotationDegrees}°" : "СТАРТ")
+                : opts.RotationDegrees != 0
+                    ? $"{(opts.IsAutoDetected ? "АВТО" : "КАРТА")} · {opts.RotationDegrees}°"
+                    : (opts.IsAutoDetected ? "АВТО" : "КАРТА");
+
+        UIElement badgeElement;
+        if (opts.IntroBoostActive && !opts.DragMode)
         {
-            Text = badgeText,
-            Foreground = Ink(opts.DragMode ? "#EFC388" : (opts.IsAutoDetected ? "#7FD9A8" : "#B3AFA8")),
-            FontSize = 9.5,
-            FontWeight = FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(6, 0, 0, 0)
-        };
-        DockPanel.SetDock(badge, Dock.Right);
-        header.Children.Add(badge);
+            badgeElement = new Border
+            {
+                Background = Ink("#CC4B3618"),
+                BorderBrush = Ink("#FFFFCC66"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(5, 1, 5, 1),
+                Margin = new Thickness(6, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = badgeText,
+                    Foreground = Ink("#FFFFE08A"),
+                    FontSize = 9.5,
+                    FontWeight = FontWeights.Bold
+                }
+            };
+        }
+        else
+        {
+            badgeElement = new TextBlock
+            {
+                Text = badgeText,
+                Foreground = Ink(opts.DragMode ? "#EFC388" : (opts.IsAutoDetected ? "#7FD9A8" : "#B3AFA8")),
+                FontSize = 9.5,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(6, 0, 0, 0)
+            };
+        }
+        DockPanel.SetDock(badgeElement, Dock.Right);
+        header.Children.Add(badgeElement);
 
         StackPanel titleRow = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         titleRow.Children.Add(new Ellipse
         {
             Width = 5, Height = 5,
-            Fill = Ink(opts.Map is null ? "#8C96A0" : (opts.IsAutoDetected ? "#7FD9A8" : "#EFC388")),
+            Fill = Ink(opts.Map is null ? "#8C96A0" : (opts.IntroBoostActive ? "#FFFFCC66" : (opts.IsAutoDetected ? "#7FD9A8" : "#EFC388"))),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 6, 0)
         });
@@ -252,73 +141,156 @@ internal sealed class MapOverlayWindow : Window
         header.Children.Add(titleRow);
         root.Children.Add(header);
 
-        // Map viewport
-        Grid mapHost = new()
-        {
-            Width = canvasSize,
-            Height = canvasSize,
-            ClipToBounds = true
-        };
+        // Map viewport (side-by-side for multi-floor GIFs, single frame otherwise)
+        string frameBorderColor = opts.IntroBoostActive && !opts.DragMode
+            ? "#B8EFC388"
+            : (opts.Theme == "Contrast" ? "#55FFFFFF" : "#2EFFFFFF");
+        string frameBgColor = opts.Theme == "Glass" ? "#28111317" : "#66101215";
 
-        BitmapSource? customBitmap = !string.IsNullOrWhiteSpace(opts.CustomImagePath)
-            ? LoadCustomImage(opts.CustomImagePath)
-            : null;
-
-        if (customBitmap is not null)
+        if (isDualFloor)
         {
-            double pad = opts.ShowClockDial ? Math.Round(canvasSize * 0.10) : 0;
-            Image img = new()
+            Grid splitGrid = new() { Width = contentWidth, Height = tileSize };
+            splitGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(tileSize) });
+            splitGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(floorGap) });
+            splitGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(tileSize) });
+
+            for (int idx = 0; idx < 2; idx++)
             {
-                Source = customBitmap,
-                Width = canvasSize - pad * 2,
-                Height = canvasSize - pad * 2,
-                Stretch = Stretch.Uniform,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                RenderTransformOrigin = new Point(0.5, 0.5),
-                RenderTransform = new RotateTransform(opts.RotationDegrees)
-            };
-            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-            mapHost.Children.Add(img);
+                Grid tileHost = BuildSingleImageHost(customFrames[idx], tileSize, opts);
+                Border floorBadge = new()
+                {
+                    Background = Ink("#DD111317"),
+                    BorderBrush = Ink(idx == 0 ? "#AAEFC388" : "#AA5DD3D9"),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(3),
+                    Padding = new Thickness(4, 1, 4, 1),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(4, 4, 0, 0),
+                    Child = new TextBlock
+                    {
+                        Text = idx == 0 ? "1Э" : "2Э",
+                        Foreground = Ink(idx == 0 ? "#FFFFE08A" : "#FF8CF0F4"),
+                        FontSize = Math.Clamp(tileSize * 0.048, 9, 11),
+                        FontWeight = FontWeights.Bold
+                    }
+                };
+                tileHost.Children.Add(floorBadge);
 
-            if (opts.ShowClockDial)
-                mapHost.Children.Add(BuildClockDialCanvas(canvasSize, opts, drawSpokes: false));
+                Border tileFrame = new()
+                {
+                    Child = tileHost,
+                    Background = Ink(frameBgColor),
+                    BorderBrush = Ink(frameBorderColor),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(6)
+                };
+                Grid.SetColumn(tileFrame, idx == 0 ? 0 : 2);
+                splitGrid.Children.Add(tileFrame);
+            }
+            root.Children.Add(splitGrid);
         }
         else
         {
-            mapHost.Children.Add(BuildVectorMapCanvas(canvasSize, opts));
-            mapHost.Children.Add(BuildClockDialCanvas(canvasSize, opts, drawSpokes: true));
+            Grid mapHost;
+            if (customFrames.Length == 1)
+            {
+                mapHost = BuildSingleImageHost(customFrames[0], canvasSize, opts);
+            }
+            else
+            {
+                mapHost = new Grid { Width = canvasSize, Height = canvasSize, ClipToBounds = true };
+                mapHost.Children.Add(BuildVectorMapCanvas(canvasSize, opts));
+                mapHost.Children.Add(BuildClockDialCanvas(canvasSize, opts, drawSpokes: true));
+            }
+
+            Border mapFrame = new()
+            {
+                Child = mapHost,
+                Background = Ink(frameBgColor),
+                BorderBrush = Ink(frameBorderColor),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6)
+            };
+            root.Children.Add(mapFrame);
         }
 
-        Border mapFrame = new()
-        {
-            Child = mapHost,
-            Background = Ink(opts.Theme == "Glass" ? "#28111317" : "#66101215"),
-            BorderBrush = Ink(opts.Theme == "Contrast" ? "#55FFFFFF" : "#2EFFFFFF"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6)
-        };
-        root.Children.Add(mapFrame);
+        // High-contrast 12-o'clock visual anchor badge
+        string anchorText = opts.Map is not null
+            ? (!string.IsNullOrWhiteSpace(opts.Map.Anchor12Ru) ? opts.Map.Anchor12Ru : opts.Map.NotesRu)
+            : "";
 
-        // Footer hint
-        string footerText = customBitmap is not null
-            ? $"Своя карта · {System.IO.Path.GetFileNameWithoutExtension(opts.CustomImagePath)}"
-            : (opts.Map is not null && !string.IsNullOrWhiteSpace(opts.Map.NotesRu)
-                ? opts.Map.NotesRu
-                : "Нажми Tab в матче или выбери карту вручную");
-
-        root.Children.Add(new TextBlock
+        if (!string.IsNullOrWhiteSpace(anchorText))
         {
-            Text = footerText,
-            Foreground = Ink(opts.Theme == "Contrast" ? "#DDD7CE" : "#9E9A92"),
-            FontSize = Math.Clamp(canvasSize * 0.04, 9.5, 11.5),
-            TextWrapping = TextWrapping.Wrap,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxHeight = 28,
-            Margin = new Thickness(1, 5, 1, 0)
-        });
+            TextBlock anchorBlock = new()
+            {
+                FontSize = Math.Clamp(canvasSize * 0.04, 9.5, 11.3),
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxHeight = 36,
+                LineHeight = Math.Clamp(canvasSize * 0.052, 12.5, 15.0)
+            };
+            anchorBlock.Inlines.Add(new Run("▲ ")
+            {
+                Foreground = Ink("#FFFFCC66"),
+                FontWeight = FontWeights.Bold
+            });
+            anchorBlock.Inlines.Add(new Run(anchorText)
+            {
+                Foreground = Ink(opts.Theme == "Contrast" ? "#FFFFFFFF" : "#F3EDE4"),
+                FontWeight = FontWeights.SemiBold
+            });
+
+            root.Children.Add(new Border
+            {
+                Background = Ink(opts.Theme == "Contrast" ? "#EE101214" : "#CC181B20"),
+                BorderBrush = Ink(opts.IntroBoostActive ? "#CCEFC388" : "#55EFC388"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(6, 3.5, 6, 3.5),
+                Margin = new Thickness(0, 5, 0, 0),
+                Child = anchorBlock
+            });
+        }
+        else
+        {
+            root.Children.Add(new TextBlock
+            {
+                Text = "Ожидание автоопределения карты (старт / Tab)",
+                Foreground = Ink(opts.Theme == "Contrast" ? "#DDD7CE" : "#9E9A92"),
+                FontSize = Math.Clamp(canvasSize * 0.038, 9.2, 11.0),
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxHeight = 28,
+                Margin = new Thickness(1, 5, 1, 0)
+            });
+        }
 
         return root;
+    }
+
+    private static Grid BuildSingleImageHost(BitmapSource bitmap, double size, MapOverlayOptions opts)
+    {
+        Grid host = new() { Width = size, Height = size, ClipToBounds = true };
+        double pad = opts.ShowClockDial ? Math.Round(size * 0.10) : 0;
+        Image img = new()
+        {
+            Source = bitmap,
+            Width = Math.Max(1, size - pad * 2),
+            Height = Math.Max(1, size - pad * 2),
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new RotateTransform(opts.RotationDegrees)
+        };
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+        host.Children.Add(img);
+
+        if (opts.ShowClockDial)
+            host.Children.Add(BuildClockDialCanvas(size, opts, drawSpokes: false));
+
+        return host;
     }
 
     private static Canvas BuildVectorMapCanvas(double size, MapOverlayOptions opts)
@@ -442,14 +414,14 @@ internal sealed class MapOverlayWindow : Window
         Canvas canvas = new() { Width = size, Height = size, IsHitTestVisible = false };
         double cx = size / 2.0;
         double cy = size / 2.0;
-        double ringR = size * 0.43;
+        double ringR = size * 0.425;
 
         // Subtle outer clock circle
         Ellipse ring = new()
         {
             Width = ringR * 2,
             Height = ringR * 2,
-            Stroke = Ink(opts.Theme == "Contrast" ? "#44EFC388" : "#2AEFC388"),
+            Stroke = Ink(opts.Theme == "Contrast" ? "#55EFC388" : "#34EFC388"),
             StrokeThickness = 1
         };
         Canvas.SetLeft(ring, cx - ringR);
@@ -466,92 +438,60 @@ internal sealed class MapOverlayWindow : Window
             double cos = Math.Cos(rad);
             double sin = Math.Sin(rad);
             bool isTwelve = hour == 12;
+            bool isSix = hour == 6;
             bool isCardinal = hour is 3 or 6 or 9 or 12;
 
             if (drawSpokes)
             {
                 double innerR = size * 0.09;
-                double outerR = ringR - badgeSize * 0.55;
+                double outerR = ringR - badgeSize * 0.56;
+                string spokeColor = isTwelve ? "#66FFCC66" : (isSix ? "#555DD3D9" : (isCardinal ? "#28EFC388" : "#12FFFFFF"));
                 canvas.Children.Add(new Line
                 {
                     X1 = cx + innerR * cos,
                     Y1 = cy + innerR * sin,
                     X2 = cx + outerR * cos,
                     Y2 = cy + outerR * sin,
-                    Stroke = Ink(isCardinal ? "#24EFC388" : "#12FFFFFF"),
-                    StrokeThickness = isTwelve ? 1.2 : 0.8
+                    Stroke = Ink(spokeColor),
+                    StrokeThickness = isTwelve ? 1.6 : (isSix ? 1.4 : 0.8)
                 });
             }
 
             double bx = cx + ringR * cos;
             double by = cy + ringR * sin;
+            double bw = isTwelve ? badgeSize * 1.65 : badgeSize;
+            double bh = isTwelve ? badgeSize * 1.04 : badgeSize;
+
+            string bg = isTwelve ? "#EB4B3618" : (isSix ? "#E615383E" : (isCardinal ? "#D8191B1E" : "#B8141619"));
+            string brd = isTwelve ? "#FFFFCC66" : (isSix ? "#FF5DD3D9" : (isCardinal ? "#88EFC388" : "#34FFFFFF"));
+            string fg = isTwelve ? "#FFFFE08A" : (isSix ? "#FF8CF0F4" : (isCardinal ? "#FFF5F2EC" : "#FFB8B3AA"));
 
             Border numBadge = new()
             {
-                Width = badgeSize,
-                Height = badgeSize,
-                CornerRadius = new CornerRadius(badgeSize / 2.0),
-                Background = Ink(isTwelve ? "#E6463623" : (isCardinal ? "#D8191B1E" : "#B8141619")),
-                BorderBrush = Ink(isTwelve ? "#FFEFC388" : (isCardinal ? "#88EFC388" : "#34FFFFFF")),
-                BorderThickness = new Thickness(isTwelve ? 1.2 : 0.8),
+                Width = bw,
+                Height = bh,
+                CornerRadius = new CornerRadius(bh / 2.0),
+                Background = Ink(bg),
+                BorderBrush = Ink(brd),
+                BorderThickness = new Thickness(isTwelve || isSix ? 1.3 : 0.8),
                 Child = new TextBlock
                 {
-                    Text = hour.ToString(),
-                    Foreground = Ink(isTwelve ? "#FFEFC388" : (isCardinal ? "#FFF5F2EC" : "#FFB8B3AA")),
-                    FontSize = isTwelve ? fontSize + 0.5 : fontSize,
+                    Text = isTwelve ? "▲12" : hour.ToString(),
+                    Foreground = Ink(fg),
+                    FontSize = isTwelve ? fontSize + 0.2 : fontSize,
                     FontWeight = isCardinal ? FontWeights.Bold : FontWeights.SemiBold,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center
                 }
             };
-            Canvas.SetLeft(numBadge, bx - badgeSize / 2.0);
-            Canvas.SetTop(numBadge, by - badgeSize / 2.0);
+            Canvas.SetLeft(numBadge, bx - bw / 2.0);
+            Canvas.SetTop(numBadge, by - bh / 2.0);
             canvas.Children.Add(numBadge);
         }
 
         return canvas;
     }
 
-    private BitmapSource? LoadCustomImage(string path)
-    {
-        if (imageCache.TryGetValue(path, out BitmapSource? cached))
-            return cached;
-
-        try
-        {
-            BitmapImage bmp = new();
-            bmp.BeginInit();
-            bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.UriSource = new Uri(path, UriKind.Absolute);
-            bmp.DecodePixelWidth = 640;
-            bmp.EndInit();
-            bmp.Freeze();
-            imageCache[path] = bmp;
-            return bmp;
-        }
-        catch
-        {
-            imageCache[path] = null;
-            return null;
-        }
-    }
-
-    private static SolidColorBrush Ink(string color) => new((Color)ColorConverter.ConvertFromString(color));
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RECT { public int Left, Top, Right, Bottom; }
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetWindowRect(nint window, out RECT rect);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetWindowPos(nint window, nint insertAfter, int x, int y, int width, int height, uint flags);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern int GetWindowLong(nint window, int index);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern int SetWindowLong(nint window, int index, int newStyle);
+    private BitmapSource[] LoadCustomImageFrames(string path) =>
+        LoadCachedBitmapFrames(imageCache, path, maxSingleWidth: 640, maxMultiWidth: 480, "map-image", "Не удалось загрузить изображение карты");
 }

@@ -1,6 +1,4 @@
 using System.IO;
-using System.Text;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -9,7 +7,6 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
-using WinForms = System.Windows.Forms;
 
 namespace RavenHud;
 
@@ -20,6 +17,9 @@ public partial class PreviewWindow : Window
     private const double DefaultIconSize = 36;
     private const double DefaultFontSize = 9;
     private const double DefaultOpacity = 88;
+    private const int DefaultMapPosition = 2;
+    private const double DefaultMapSize = 240;
+    private const double DefaultMapOpacity = 88;
 
     private static readonly (int Seconds, string Label)[] AutoHidePresets =
     [
@@ -41,17 +41,23 @@ public partial class PreviewWindow : Window
     private readonly RadioButton[] mapPositionButtons = new RadioButton[9];
     private readonly NativeRecognizer recognizer = new();
     private readonly MapCatalog mapCatalog = new();
+    private readonly KillerCatalog killerCatalog = new();
     private readonly MapOcrService mapOcr = new();
     private readonly PlayerOcrService playerOcr = new();
     private readonly WindowCaptureService capture = new();
+    private readonly WebCompanionServer webCompanion;
+    private readonly LiveCaptureCoordinator liveCoordinator;
+    private readonly TrayController trayController;
     private readonly GlobalHotKey hotKey = new();
     private readonly DispatcherTimer liveTimer;
+    private readonly DispatcherTimer settingsSaveTimer;
     private readonly UserSettings settings;
 
+    private WindowEventMonitor? windowEventMonitor;
     private OverlayWindow? overlay;
     private MapOverlayWindow? mapOverlay;
-    private WinForms.NotifyIcon? trayIcon;
     private FileSystemWatcher? folderWatcher;
+    private HwndSource? activationSource;
     private CancellationTokenSource? recognitionCts;
     private CancellationTokenSource? catalogCts;
     private CancellationTokenSource? mapPackCts;
@@ -61,19 +67,24 @@ public partial class PreviewWindow : Window
     private MapEntry? currentMap;
     private bool currentMapAutoDetected;
     private int position = DefaultPosition;
-    private int mapPosition = 2;
+    private int mapPosition = DefaultMapPosition;
     private bool updatingMapCombo;
     private string? frameName;
     private string? framePath;
     private string? activeWatchFolder;
     private bool overlayHiddenByHotKey;
     private bool initializing = true;
-    private int liveProcessing;
-    private long lastLiveFrameTicks;
-    private long lastAutoAttachProbeTicks;
+    private bool settingsDirty;
     private long lastSnapshotUpdateTicks;
-    private bool liveCaptureWasInterrupted;
     private bool startMinimized;
+    private Rect lastTargetPhysicalBounds;
+    private double lastTargetScaleX = 1.0;
+    private double lastTargetScaleY = 1.0;
+    private Size lastOverlayPanelDipSize;
+    private Size lastMapPanelDipSize;
+    private string? lastQrUrl;
+    private bool lastPublishedIntroBoost;
+    private bool lastAutoHideActive;
 
     public PreviewWindow()
     {
@@ -105,6 +116,8 @@ public partial class PreviewWindow : Window
                 if (!initializing)
                 {
                     settings.UseCustomPosition = false;
+                    settings.CustomRelX = -1;
+                    settings.CustomRelY = -1;
                     DragModeToggle.IsChecked = false;
                     UpdatePositionModeNote();
                     SaveCurrentSettings();
@@ -131,6 +144,8 @@ public partial class PreviewWindow : Window
                 if (!initializing)
                 {
                     settings.MinimapUseCustomPos = false;
+                    settings.MinimapRelX = -1;
+                    settings.MinimapRelY = -1;
                     MapDragModeToggle.IsChecked = false;
                     UpdateMapPositionNote();
                     SaveCurrentSettings();
@@ -141,11 +156,15 @@ public partial class PreviewWindow : Window
             MapPositions.Children.Add(mbtn);
         }
 
-        mapCatalog.EnsureLoaded(recognizer.FindRecognitionDir());
+        string? recDir = recognizer.FindRecognitionDir();
+        mapCatalog.EnsureLoaded(recDir);
+        killerCatalog.EnsureLoaded(recDir);
+        webCompanion = new WebCompanionServer(mapCatalog);
         ShowMinimapToggle.IsChecked = settings.ShowMinimap;
         MapSizeSlider.Value = Math.Clamp(settings.MinimapSize, MapSizeSlider.Minimum, MapSizeSlider.Maximum);
         MapOpacitySlider.Value = Math.Clamp(settings.MinimapOpacity, MapOpacitySlider.Minimum, MapOpacitySlider.Maximum);
         MapAutoOcrCheck.IsChecked = settings.MinimapAutoOcr;
+        MapIntroBoostCheck.IsChecked = settings.MinimapIntroBoost;
         MapShowClockCheck.IsChecked = settings.MinimapShowClock;
         MapClearOnEndCheck.IsChecked = settings.MinimapClearOnMatchEnd;
         SetMapRotationRadio(settings.MinimapRotation);
@@ -173,9 +192,12 @@ public partial class PreviewWindow : Window
         RussianPerksCheck.IsChecked = settings.RussianPerkNames;
         HighlightKeyPerksCheck.IsChecked = settings.HighlightKeyPerks;
         ShowPerkSummaryCheck.IsChecked = settings.ShowPerkSummary;
+        ShowKillerHintCheck.IsChecked = settings.ShowKillerHint;
         HideHeaderCheck.IsChecked = settings.HideOverlayHeader;
         MinimizeToTrayCheck.IsChecked = settings.MinimizeToTray;
         StartWithWindowsCheck.IsChecked = StartupRegistry.IsEnabled();
+        WebCompanionToggle.IsChecked = settings.EnableWebCompanion;
+        WebCompanionLanCheck.IsChecked = settings.WebCompanionLan;
 
         foreach ((string _, string label) in PlayerLabelPresets)
             PlayerLabelCombo.Items.Add(label);
@@ -192,20 +214,78 @@ public partial class PreviewWindow : Window
         int hkIndex = Array.FindIndex(GlobalHotKey.Presets, p => string.Equals(p.Id, settings.HotKey, StringComparison.OrdinalIgnoreCase));
         HotKeyCombo.SelectedIndex = hkIndex >= 0 ? hkIndex : 0;
 
-        capture.FrameCaptured += OnLiveFrameCaptured;
-        capture.CaptureClosed += OnLiveCaptureClosed;
-        capture.CaptureError += OnLiveCaptureError;
+        liveCoordinator = new LiveCaptureCoordinator(
+            Dispatcher,
+            capture,
+            recognizer,
+            playerOcr,
+            mapOcr,
+            mapCatalog,
+            killerCatalog,
+            new LiveCaptureCallbacks(
+                GetHostHwnd: () => new WindowInteropHelper(this).Handle,
+                IsInitializing: () => initializing,
+                IsAutoAttachEnabled: () => AutoAttachGameCheck.IsChecked == true,
+                IsSoundOnUpdateEnabled: () => SoundOnUpdateCheck.IsChecked == true,
+                GetCurrentSnapshot: () => currentSnapshot,
+                GetCurrentMap: () => currentMap,
+                GetCurrentMapAutoDetected: () => currentMapAutoDetected,
+                SetMapAutoDetected: SetMapAutoDetected,
+                ClearMapIfConfigured: ClearMapIfConfigured,
+                ApplyDetectedMap: ApplyDetectedMap,
+                ApplySnapshot: ApplySnapshot,
+                SetLiveStatus: SetLiveStatus,
+                OnCaptureStartedUi: (title, enableScreenOverlay) =>
+                {
+                    windowEventMonitor?.SetTargetWindow(capture.TargetHandle);
+                    CaptureToggleButton.Content = "Остановить захват";
+                    if (enableScreenOverlay && ScreenOverlayToggle.IsChecked != true)
+                        ScreenOverlayToggle.IsChecked = true;
+                    ApplySnapshot(TeamSnapshot.Waiting($"Ожидание Match Details в «{title}»…"), LiveStateKind.Waiting);
+                },
+                OnCaptureStoppedUi: _ =>
+                {
+                    windowEventMonitor?.SetTargetWindow(0);
+                    CaptureToggleButton.Content = "Начать захват окна";
+                },
+                OnAutoAttachWindowFound: (windows, dbd) =>
+                {
+                    TargetWindowCombo.ItemsSource = windows;
+                    TargetWindowCombo.SelectedItem = dbd;
+                },
+                RefreshUi: Refresh));
+
         hotKey.Pressed += OnHotKeyPressed;
 
-        liveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+        liveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000) };
         liveTimer.Tick += OnLiveTimerTick;
+        settingsSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        settingsSaveTimer.Tick += (_, _) => FlushPendingSettings();
+        liveCoordinator.SetPlayerLabelMode(SelectedPlayerLabelMode());
+        liveCoordinator.SetMinimapAutoOcr(MapAutoOcrCheck.IsChecked == true);
+        liveCoordinator.SetMinimapIntroBoost(MapIntroBoostCheck.IsChecked == true);
+        liveCoordinator.SetAssetsDir(settings.AssetsDir);
 
-        SetupTrayIcon();
+        trayController = new TrayController(
+            Dispatcher,
+            RestoreFromTray,
+            OnHotKeyPressed,
+            () => ClearMatch(this, new RoutedEventArgs()),
+            Close);
         VersionLabel.Text = UpdateService.CurrentVersionTag;
         UpdatePositionModeNote();
         RefreshAssetsReadinessUI();
         initializing = false;
 
+        SourceInitialized += (_, _) =>
+        {
+            nint hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != 0)
+            {
+                activationSource = HwndSource.FromHwnd(hwnd);
+                activationSource?.AddHook(ActivationWndProc);
+            }
+        };
         Loaded += async (_, _) =>
         {
             overlay = new OverlayWindow { Owner = this };
@@ -216,15 +296,21 @@ public partial class PreviewWindow : Window
             mapOverlay.Show();
             hotKey.Attach(this);
             ApplySelectedHotKey();
+            windowEventMonitor = new WindowEventMonitor(Dispatcher, OnTrackedWindowEvent);
+            windowEventMonitor.Start();
+            if (capture.IsCapturing)
+                windowEventMonitor.SetTargetWindow(capture.TargetHandle);
             PopulateWindows();
             RefreshAssetsReadinessUI();
+            ApplyWebCompanionState(showErrors: false);
+            PublishWebCompanionState();
             Refresh();
             liveTimer.Start();
             bool handledCli = await HandleCommandLineArgsAsync();
-            if (startMinimized && trayIcon is not null)
+            if (startMinimized)
             {
                 WindowState = WindowState.Minimized;
-                trayIcon.Visible = true;
+                trayController.Show();
                 Hide();
             }
             if (!handledCli)
@@ -237,19 +323,21 @@ public partial class PreviewWindow : Window
         Closed += (_, _) =>
         {
             liveTimer.Stop();
+            windowEventMonitor?.Dispose();
+            windowEventMonitor = null;
+            FlushPendingSettings();
             StopWatchingFolder();
+            liveCoordinator.Dispose();
+            webCompanion.Dispose();
             capture.Dispose();
             hotKey.Dispose();
-            recognitionCts?.Cancel();
-            catalogCts?.Cancel();
-            mapPackCts?.Cancel();
-            updateCts?.Cancel();
-            if (trayIcon is not null)
-            {
-                trayIcon.Visible = false;
-                trayIcon.Dispose();
-                trayIcon = null;
-            }
+            activationSource?.RemoveHook(ActivationWndProc);
+            activationSource = null;
+            CancelAndDisposeCts(ref recognitionCts);
+            CancelAndDisposeCts(ref catalogCts);
+            CancelAndDisposeCts(ref mapPackCts);
+            CancelAndDisposeCts(ref updateCts);
+            trayController.Dispose();
             mapOverlay?.Close();
             overlay?.Close();
         };
@@ -259,57 +347,80 @@ public partial class PreviewWindow : Window
         DpiChanged += (_, _) => Dispatcher.InvokeAsync(Refresh);
     }
 
-    private void SetupTrayIcon()
-    {
-        WinForms.ContextMenuStrip menu = new();
-        menu.Items.Add("Открыть RavenHUD", null, (_, _) => Dispatcher.Invoke(RestoreFromTray));
-        menu.Items.Add("Показать / скрыть оверлей", null, (_, _) => Dispatcher.Invoke(OnHotKeyPressed));
-        menu.Items.Add("Очистить матч", null, (_, _) => Dispatcher.Invoke(() => ClearMatch(this, new RoutedEventArgs())));
-        menu.Items.Add(new WinForms.ToolStripSeparator());
-        menu.Items.Add("Выход", null, (_, _) => Dispatcher.Invoke(Close));
-
-        System.Drawing.Icon? appIcon = null;
-        try
-        {
-            if (!string.IsNullOrWhiteSpace(Environment.ProcessPath) && File.Exists(Environment.ProcessPath))
-                appIcon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath);
-        }
-        catch { }
-
-        trayIcon = new WinForms.NotifyIcon
-        {
-            Text = "RavenHUD",
-            Icon = appIcon ?? System.Drawing.SystemIcons.Application,
-            ContextMenuStrip = menu,
-            Visible = false
-        };
-        trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(RestoreFromTray);
-    }
-
     private void OnWindowStateChanged(object? sender, EventArgs e)
     {
-        if (WindowState == WindowState.Minimized && MinimizeToTrayCheck.IsChecked == true && trayIcon is not null)
+        if (WindowState == WindowState.Minimized && MinimizeToTrayCheck.IsChecked == true)
         {
-            trayIcon.Visible = true;
+            trayController.Show();
             Hide();
         }
         Refresh();
     }
 
+    private nint ActivationWndProc(nint window, int msg, nint wParam, nint lParam, ref bool handled)
+    {
+        if (App.ActivateMessage != 0 && msg == (int)App.ActivateMessage)
+        {
+            Dispatcher.InvokeAsync(RestoreFromTray);
+            handled = true;
+        }
+        return 0;
+    }
+
+    private static CancellationTokenSource ReplaceCts(ref CancellationTokenSource? field)
+    {
+        CancellationTokenSource next = new();
+        CancellationTokenSource? old = Interlocked.Exchange(ref field, next);
+        if (old is not null)
+        {
+            try { old.Cancel(); } catch { }
+            old.Dispose();
+        }
+        return next;
+    }
+
+    private static void CancelAndDisposeCts(ref CancellationTokenSource? field)
+    {
+        CancellationTokenSource? old = Interlocked.Exchange(ref field, null);
+        if (old is not null)
+        {
+            try { old.Cancel(); } catch { }
+            old.Dispose();
+        }
+    }
+
     private void RestoreFromTray()
     {
-        if (trayIcon is not null)
-            trayIcon.Visible = false;
+        trayController.Hide();
         Show();
         WindowState = WindowState.Normal;
         Activate();
         Refresh();
     }
 
+    private DiagnosticContext CreateDiagnosticContext() => new(
+        HostWindow: this,
+        Recognizer: recognizer,
+        MapCatalog: mapCatalog,
+        KillerCatalog: killerCatalog,
+        MapOcr: mapOcr,
+        PlayerOcr: playerOcr,
+        Capture: capture,
+        LiveCoordinator: liveCoordinator,
+        Settings: settings,
+        GetCurrentSnapshot: () => currentSnapshot,
+        GetSelectedHotKeyId: () => GlobalHotKey.Presets[Math.Max(0, HotKeyCombo.SelectedIndex)].Id,
+        ApplySelectedHotKey: ApplySelectedHotKey,
+        GetScale: () => Scale.Value,
+        SetScale: v => Scale.Value = v,
+        FlushPendingSettings: FlushPendingSettings,
+        CloseHost: Close);
+
     private async Task<bool> HandleCommandLineArgsAsync()
     {
         bool handled = false;
         string[] args = Environment.GetCommandLineArgs();
+        DiagnosticContext? diagCtx = null;
         for (int i = 1; i < args.Length; i++)
         {
             if (args[i] == "--frame" && i + 1 < args.Length && File.Exists(args[i + 1]))
@@ -317,112 +428,18 @@ public partial class PreviewWindow : Window
                 await LoadFrameAsync(args[i + 1], autoRecognize: true);
                 handled = true;
             }
-            else if (args[i] == "--wgc-self-test" && i + 1 < args.Length)
-            {
-                await RunWgcSelfTestAsync(args[i + 1]);
-                handled = true;
-            }
-            else if (args[i] == "--bench-native" && i + 3 < args.Length)
-            {
-                await RunNativeBenchmarkAsync(args[i + 1], args[i + 2], args[i + 3]);
-                handled = true;
-            }
-            else if (args[i] == "--update-self-test" && i + 1 < args.Length)
-            {
-                await RunUpdateSelfTestAsync(args[i + 1]);
-                handled = true;
-            }
-            else if (args[i] == "--map-ocr-test" && i + 2 < args.Length)
-            {
-                await RunMapOcrTestAsync(args[i + 1], args[i + 2]);
-                handled = true;
-            }
-            else if (args[i] == "--player-ocr-test" && i + 2 < args.Length)
-            {
-                await RunPlayerOcrTestAsync(args[i + 1], args[i + 2]);
-                handled = true;
-            }
-            else if (args[i] == "--download-maps-test" && i + 1 < args.Length)
-            {
-                await RunDownloadMapsTestAsync(args[i + 1]);
-                handled = true;
-            }
             else if (args[i] == "--minimized")
             {
                 startMinimized = true;
             }
-        }
-        return handled;
-    }
-
-    private async Task RunPlayerOcrTestAsync(string imagePath, string reportPath)
-    {
-        List<string> lines = [];
-        try
-        {
-            lines.Add($"playerOcrAvailable={playerOcr.IsAvailable} file={Path.GetFileName(imagePath)}");
-            RecognitionOutcome outcome = await Task.Run(() => recognizer.RecognizeFile(imagePath, settings.AssetsDir));
-            lines.Add($"matchDetails={outcome.MatchDetails} elapsedMs={outcome.ElapsedMs} anchors={outcome.NormalizedFrame?.RowAnchors.Length ?? 0}");
-            if (outcome.Snapshot is not null && outcome.NormalizedFrame is not null)
+            else if (args[i].StartsWith("--", StringComparison.Ordinal))
             {
-                TeamSnapshot enriched = await EnrichSnapshotWithPlayersAsync(outcome.Snapshot, outcome.NormalizedFrame);
-                foreach (PlayerRow row in enriched.Rows)
-                    lines.Add($"R{row.RowNumber}: char=\"{row.CharacterName ?? ""}\" player=\"{row.PlayerName ?? ""}\"");
+                diagCtx ??= CreateDiagnosticContext();
+                if (await DiagnosticRunner.TryHandleArgAsync(args, i, diagCtx))
+                    handled = true;
             }
         }
-        catch (Exception ex)
-        {
-            lines.Add($"ERROR: {ex}");
-        }
-        File.WriteAllLines(reportPath, lines, Encoding.UTF8);
-        Close();
-    }
-
-    private async Task<TeamSnapshot> EnrichSnapshotWithPlayersAsync(TeamSnapshot snapshot, NormalizedFrameData? frame)
-    {
-        if (!playerOcr.IsAvailable || frame is null || frame.RowAnchors.Length == 0 || snapshot.Rows.Length == 0)
-            return snapshot;
-
-        try
-        {
-            Dictionary<int, PlayerIdentity> identities = await playerOcr.ReadPlayersFromBgraAsync(
-                frame.Bgra, frame.Width, frame.Height, frame.RowAnchors);
-            if (identities.Count == 0)
-                return snapshot;
-
-            PlayerRow[] updatedRows = snapshot.Rows.Select(r =>
-            {
-                if (identities.TryGetValue(r.RowNumber, out PlayerIdentity id))
-                    return r with { CharacterName = id.CharacterName, PlayerName = id.PlayerName };
-                return r;
-            }).ToArray();
-
-            return snapshot with { Rows = updatedRows };
-        }
-        catch
-        {
-            return snapshot;
-        }
-    }
-
-    private async Task RunMapOcrTestAsync(string imagePath, string reportPath)
-    {
-        List<string> lines = [];
-        try
-        {
-            lines.Add($"ocrAvailable={mapOcr.IsAvailable} catalogCount={mapCatalog.Maps.Count}");
-            string raw = await mapOcr.ReadMapStripFromFileAsync(imagePath);
-            MapEntry? matched = mapCatalog.MatchFromOcrText(raw);
-            lines.Add($"file={Path.GetFileName(imagePath)}");
-            lines.Add($"ocrText={raw.Replace('\r', ' ').Replace('\n', ' ')}");
-            lines.Add($"matchedId={matched?.Id ?? "NONE"} matchedEn={matched?.NameEn ?? "NONE"} matchedRu={matched?.NameRu ?? "NONE"}");
-        }
-        catch (Exception ex)
-        {
-            lines.Add($"ERROR: {ex}");
-        }
-        File.WriteAllLines(reportPath, lines, Encoding.UTF8);
-        Close();
+        return handled;
     }
 
     private void SideTabChanged(object sender, RoutedEventArgs e)
@@ -467,6 +484,12 @@ public partial class PreviewWindow : Window
         }
     }
 
+    private void SetMapAutoDetected(bool value)
+    {
+        currentMapAutoDetected = value;
+        liveCoordinator.SetMapAutoDetectedFlag(value);
+    }
+
     private void MapSearchChanged(object sender, TextChangedEventArgs e)
     {
         if (initializing)
@@ -475,9 +498,11 @@ public partial class PreviewWindow : Window
         if (MapCombo.SelectedItem is MapEntry selected && selected != currentMap)
         {
             currentMap = selected;
-            currentMapAutoDetected = false;
+            liveCoordinator.ResetIntroState();
+            SetMapAutoDetected(false);
             UpdateMapPackStatus();
             SaveCurrentSettings();
+            PublishWebCompanionState();
             Refresh();
         }
     }
@@ -489,9 +514,11 @@ public partial class PreviewWindow : Window
         if (MapCombo.SelectedItem is MapEntry selected)
         {
             currentMap = selected;
-            currentMapAutoDetected = false;
+            liveCoordinator.ResetIntroState();
+            SetMapAutoDetected(false);
             UpdateMapPackStatus();
             SaveCurrentSettings();
+            PublishWebCompanionState();
             Refresh();
         }
     }
@@ -501,6 +528,7 @@ public partial class PreviewWindow : Window
         if (initializing)
             return;
         SaveCurrentSettings();
+        PublishWebCompanionState();
         Refresh();
     }
 
@@ -521,9 +549,13 @@ public partial class PreviewWindow : Window
 
     private void OnMapPositionDragged(Point physicalTopLeft)
     {
+        (Rect bounds, double sx, double sy, Size dipSize) = ResolveDragReference(mapOverlay, lastMapPanelDipSize);
+        Point rel = OverlayPositioner.ComputeRelativePosition(bounds, dipSize, sx, sy, physicalTopLeft);
         settings.MinimapUseCustomPos = true;
         settings.MinimapCustomX = physicalTopLeft.X;
         settings.MinimapCustomY = physicalTopLeft.Y;
+        settings.MinimapRelX = rel.X;
+        settings.MinimapRelY = rel.Y;
         UpdateMapPositionNote();
         SaveCurrentSettings();
     }
@@ -534,6 +566,8 @@ public partial class PreviewWindow : Window
             return;
         if (MapDragModeToggle.IsChecked == true)
             MapPositionNote.Text = "Тяни карту ЛКМ, потом выключи режим";
+        else if (OverlayPositioner.IsRelativePositionValid(settings.MinimapUseCustomPos, settings.MinimapRelX, settings.MinimapRelY))
+            MapPositionNote.Text = $"Своя точка: {settings.MinimapRelX * 100:0}% × {settings.MinimapRelY * 100:0}%";
         else if (settings.MinimapUseCustomPos && double.IsFinite(settings.MinimapCustomX) && double.IsFinite(settings.MinimapCustomY))
             MapPositionNote.Text = $"Своя точка: {settings.MinimapCustomX:0}, {settings.MinimapCustomY:0}";
         else
@@ -556,33 +590,6 @@ public partial class PreviewWindow : Window
         MapRot270.IsChecked = deg == 270;
     }
 
-    private async Task RunDownloadMapsTestAsync(string reportPath)
-    {
-        List<string> lines = [];
-        try
-        {
-            string dir = MapCatalog.ResolveMapsDirectory(settings.CustomMapsDir);
-            (int dl, int ex, int total) = await MapPackDownloader.EnsureHens333MapsAsync(dir, null, CancellationToken.None);
-            int matched = 0;
-            List<string> missing = [];
-            foreach (MapEntry map in mapCatalog.Maps)
-            {
-                string? img = mapCatalog.ResolveCustomMapImage(map, dir);
-                if (img is not null) matched++;
-                else missing.Add(map.Id);
-            }
-            lines.Add($"dir={dir}");
-            lines.Add($"downloaded={dl} existing={ex} total={total}");
-            lines.Add($"catalogMaps={mapCatalog.Maps.Count} matchedImages={matched} missing={string.Join(",", missing)}");
-        }
-        catch (Exception ex)
-        {
-            lines.Add($"ERROR: {ex}");
-        }
-        File.WriteAllLines(reportPath, lines, Encoding.UTF8);
-        Close();
-    }
-
     private async Task EnsureMapsOnFirstRunAsync()
     {
         string dir = MapCatalog.ResolveMapsDirectory(settings.CustomMapsDir);
@@ -600,8 +607,8 @@ public partial class PreviewWindow : Window
     private async Task RunMapPackDownloadAsync(bool isAutoStartup)
     {
         string dir = MapCatalog.ResolveMapsDirectory(settings.CustomMapsDir);
-        mapPackCts?.Cancel();
-        mapPackCts = new CancellationTokenSource();
+        CancellationTokenSource cts = ReplaceCts(ref mapPackCts);
+        CancellationToken ct = cts.Token;
         DownloadMapsButton.IsEnabled = false;
         MapPackStatus.Text = "Загрузка пака карт Hens333 (45 шт.)…";
         if (!isAutoStartup)
@@ -613,13 +620,23 @@ public partial class PreviewWindow : Window
             {
                 MapPackStatus.Text = $"Загрузка карт: {p.done} / {p.total}…";
             });
-            (int downloaded, int existing, int total) = await MapPackDownloader.EnsureHens333MapsAsync(
-                dir, progress, mapPackCts.Token);
+            (int downloaded, int existing, int failed, int total) = await MapPackDownloader.EnsureHens333MapsAsync(
+                dir, progress, ct);
+            mapCatalog.InvalidateCustomMapsCache();
             mapOverlay?.ClearImageCache();
             UpdateMapPackStatus();
             Refresh();
-            if (!isAutoStartup)
+            if (failed > 0)
+            {
+                string msg = $"Карты: готово {downloaded + existing}/{total} (скачано {downloaded}, было {existing}, ошибок {failed}). Подробности в логе.";
+                MapPackStatus.Text = msg;
+                if (!isAutoStartup)
+                    SetLiveStatus(LiveStateKind.LowConfidence, msg);
+            }
+            else if (!isAutoStartup)
+            {
                 SetLiveStatus(LiveStateKind.Ready, $"Карты загружены: {total} шт. (скачано {downloaded}, было {existing}).");
+            }
         }
         catch (OperationCanceledException)
         {
@@ -627,6 +644,7 @@ public partial class PreviewWindow : Window
         }
         catch (Exception ex)
         {
+            AppLogger.Error("Ошибка загрузки пака карт.", ex);
             MapPackStatus.Text = $"Ошибка загрузки карт: {ex.Message}";
             if (!isAutoStartup)
                 SetLiveStatus(LiveStateKind.CaptureError, $"Ошибка загрузки карт: {ex.Message}");
@@ -650,6 +668,7 @@ public partial class PreviewWindow : Window
             return;
 
         settings.CustomMapsDir = picker.FolderName;
+        mapCatalog.InvalidateCustomMapsCache();
         mapOverlay?.ClearImageCache();
         SaveCurrentSettings();
         UpdateMapPackStatus();
@@ -698,13 +717,14 @@ public partial class PreviewWindow : Window
             RotationDegrees: SelectedMapRotation(),
             ShowClockDial: MapShowClockCheck.IsChecked == true,
             Theme: SelectedOverlayTheme(),
-            DragMode: MapDragModeToggle.IsChecked == true && ScreenOverlayToggle.IsChecked == true);
+            DragMode: MapDragModeToggle.IsChecked == true && ScreenOverlayToggle.IsChecked == true,
+            IntroBoostActive: liveCoordinator.IsIntroBoostActive(MapIntroBoostCheck.IsChecked == true));
     }
 
     private void ApplyDetectedMap(MapEntry detected)
     {
         currentMap = detected;
-        currentMapAutoDetected = true;
+        SetMapAutoDetected(true);
         updatingMapCombo = true;
         try
         {
@@ -716,6 +736,7 @@ public partial class PreviewWindow : Window
             updatingMapCombo = false;
         }
         UpdateMapPackStatus();
+        PublishWebCompanionState();
         Refresh();
     }
 
@@ -734,11 +755,36 @@ public partial class PreviewWindow : Window
 
     private void OnOverlayPositionDragged(Point physicalTopLeft)
     {
+        (Rect bounds, double sx, double sy, Size dipSize) = ResolveDragReference(overlay, lastOverlayPanelDipSize);
+        Point rel = OverlayPositioner.ComputeRelativePosition(bounds, dipSize, sx, sy, physicalTopLeft);
         settings.UseCustomPosition = true;
         settings.CustomPosX = physicalTopLeft.X;
         settings.CustomPosY = physicalTopLeft.Y;
+        settings.CustomRelX = rel.X;
+        settings.CustomRelY = rel.Y;
         UpdatePositionModeNote();
         SaveCurrentSettings();
+    }
+
+    private (Rect Bounds, double ScaleX, double ScaleY, Size DipSize) ResolveDragReference(OverlayWindowBase? window, Size fallbackDipSize)
+    {
+        Rect bounds = lastTargetPhysicalBounds;
+        double sx = lastTargetScaleX > 0 ? lastTargetScaleX : 1.0;
+        double sy = lastTargetScaleY > 0 ? lastTargetScaleY : 1.0;
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            DpiScale dpi = VisualTreeHelper.GetDpi(this);
+            sx = dpi.DpiScaleX;
+            sy = dpi.DpiScaleY;
+            System.Drawing.Rectangle pb = System.Windows.Forms.Screen.PrimaryScreen?.Bounds
+                ?? new System.Drawing.Rectangle(0, 0, (int)(SystemParameters.PrimaryScreenWidth * sx), (int)(SystemParameters.PrimaryScreenHeight * sy));
+            bounds = new Rect(pb.Left, pb.Top, pb.Width, pb.Height);
+        }
+
+        Size dipSize = fallbackDipSize;
+        if (dipSize.Width <= 0 || dipSize.Height <= 0)
+            dipSize = window is not null ? window.RenderSize : new Size(200, 100);
+        return (bounds, sx, sy, dipSize);
     }
 
     private void UpdatePositionModeNote()
@@ -748,6 +794,8 @@ public partial class PreviewWindow : Window
 
         if (DragModeToggle.IsChecked == true)
             PositionModeNote.Text = "Тяни оверлей ЛКМ, потом выключи режим";
+        else if (OverlayPositioner.IsRelativePositionValid(settings.UseCustomPosition, settings.CustomRelX, settings.CustomRelY))
+            PositionModeNote.Text = $"Своя точка: {settings.CustomRelX * 100:0}% × {settings.CustomRelY * 100:0}%";
         else if (settings.UseCustomPosition && double.IsFinite(settings.CustomPosX) && double.IsFinite(settings.CustomPosY))
             PositionModeNote.Text = $"Своя точка: {settings.CustomPosX:0}, {settings.CustomPosY:0}";
         else
@@ -835,54 +883,9 @@ public partial class PreviewWindow : Window
         HideHeader: HideHeaderCheck.IsChecked == true,
         ShowPerkSummary: ShowPerkSummaryCheck.IsChecked == true,
         DragMode: DragModeToggle.IsChecked == true && ScreenOverlayToggle.IsChecked == true,
-        PlayerLabelMode: SelectedPlayerLabelMode());
-
-    private async Task RunUpdateSelfTestAsync(string reportPath)
-    {
-        List<string> lines = [];
-        try
-        {
-            lines.Add($"currentVersion={UpdateService.CurrentVersionTag}");
-            (bool okCur, UpdateInfo? curInfo, string errCur) = await UpdateService.CheckForUpdateAsync();
-            lines.Add($"liveCheckOk={okCur} tag={curInfo?.TagName} isNewerForCurrent={curInfo?.IsNewer} shaPresent={!string.IsNullOrWhiteSpace(curInfo?.ExpectedSha256)} notesLen={curInfo?.Changelog.Length ?? 0} err={errCur}");
-
-            (bool okOld, UpdateInfo? oldInfo, string errOld) = await UpdateService.CheckForUpdateAsync(new Version(0, 9, 0));
-            lines.Add($"oldVersionCheckOk={okOld} tag={oldInfo?.TagName} isNewerFor090={oldInfo?.IsNewer} assetSize={oldInfo?.AssetSize} err={errOld}");
-
-            if (okOld && oldInfo is not null && !string.IsNullOrWhiteSpace(oldInfo.DownloadUrl))
-            {
-                string sandboxDir = Path.Combine(Path.GetTempPath(), $"RavenHud-update-sandbox-{Guid.NewGuid():N}");
-                Directory.CreateDirectory(sandboxDir);
-                File.WriteAllText(Path.Combine(sandboxDir, "RavenHud.exe"), "old-placeholder");
-                try
-                {
-                    (bool stageOk, string stageErr) = await UpdateService.DownloadAndStageUpdateAsync(
-                        oldInfo,
-                        sandboxDir,
-                        Path.Combine(sandboxDir, "RavenHud.exe"),
-                        waitPid: 0,
-                        launchScript: false,
-                        progress: null);
-                    long replacedSize = File.Exists(Path.Combine(sandboxDir, "RavenHud.exe"))
-                        ? new FileInfo(Path.Combine(sandboxDir, "RavenHud.exe")).Length
-                        : 0;
-                    bool hasRuJson = File.Exists(Path.Combine(sandboxDir, "recognition", "perk-names-ru.json"));
-                    lines.Add($"sandboxSwapOk={stageOk} replacedExeBytes={replacedSize} hasRuJson={hasRuJson} err={stageErr}");
-                }
-                finally
-                {
-                    try { Directory.Delete(sandboxDir, recursive: true); } catch { }
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            lines.Add($"ERROR: {ex}");
-        }
-
-        File.WriteAllLines(reportPath, lines, Encoding.UTF8);
-        Close();
-    }
+        PlayerLabelMode: SelectedPlayerLabelMode(),
+        ShowKillerHint: ShowKillerHintCheck.IsChecked == true,
+        RussianNames: RussianPerksCheck.IsChecked == true);
 
     private async void CheckUpdatesClick(object sender, RoutedEventArgs e)
     {
@@ -896,9 +899,8 @@ public partial class PreviewWindow : Window
 
     private async Task CheckForUpdatesAsync(bool silentIfUpToDate)
     {
-        updateCts?.Cancel();
-        updateCts = new CancellationTokenSource();
-        CancellationToken ct = updateCts.Token;
+        CancellationTokenSource cts = ReplaceCts(ref updateCts);
+        CancellationToken ct = cts.Token;
 
         string prevLabel = UpdateButton.Content?.ToString() ?? "Проверить обновления";
         if (!silentIfUpToDate)
@@ -947,199 +949,65 @@ public partial class PreviewWindow : Window
         dlg.ShowDialog();
     }
 
-    private async Task RunNativeBenchmarkAsync(string dirPath, string labelsPath, string reportPath)
-    {
-        List<string> lines = [];
-        try
-        {
-            (bool ok, string msg) = await Task.Run(() => recognizer.EnsureLoaded(settings.AssetsDir));
-            lines.Add($"loaded={ok} msg={msg}");
-            if (!ok)
-            {
-                File.WriteAllLines(reportPath, lines, Encoding.UTF8);
-                Close();
-                return;
-            }
-
-            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(labelsPath, Encoding.UTF8));
-            int pos = 0, neg = 0, fp = 0, fn = 0, expectedRows = 0, missedRows = 0;
-            int known = 0, named = 0, correct = 0, aliasTotal = 0, aliasOk = 0;
-            long totalMs = 0;
-            int frameCount = 0;
-
-            foreach (JsonElement item in doc.RootElement.EnumerateArray())
-            {
-                string file = item.GetProperty("file").GetString()!;
-                bool expectMd = item.GetProperty("matchDetails").GetBoolean();
-                string full = Path.Combine(dirPath, file);
-                RecognitionOutcome res = await Task.Run(() => recognizer.RecognizeFile(full, settings.AssetsDir));
-                totalMs += res.ElapsedMs;
-                frameCount++;
-
-                if (expectMd) pos++; else neg++;
-                if (res.MatchDetails && !expectMd) { fp++; lines.Add($"FP: {file}"); }
-                if (!res.MatchDetails && expectMd) { fn++; lines.Add($"FN: {file}"); }
-                if (!expectMd) continue;
-
-                JsonElement truthRows = item.GetProperty("rows");
-                Dictionary<int, PerkSlot[]> actualRows = res.Snapshot?.Rows.ToDictionary(r => r.RowNumber, r => r.Slots) ?? [];
-
-                foreach (JsonProperty rp in truthRows.EnumerateObject())
-                {
-                    int rowNum = int.Parse(rp.Name);
-                    expectedRows++;
-                    if (!actualRows.TryGetValue(rowNum, out PerkSlot[]? actualSlots))
-                    {
-                        missedRows++;
-                        actualSlots = Enumerable.Repeat(new PerkSlot(PerkSlotState.Unknown, null, [], null, 0), 4).ToArray();
-                    }
-                    int sIdx = 0;
-                    foreach (JsonElement truthSlot in rp.Value.EnumerateArray())
-                    {
-                        PerkSlot actual = actualSlots[sIdx++];
-                        if (truthSlot.ValueKind == JsonValueKind.Array)
-                        {
-                            known++;
-                            aliasTotal++;
-                            HashSet<string> expectedSet = truthSlot.EnumerateArray().Select(x => x.GetString() ?? "").ToHashSet();
-                            if (actual.CandidateNames.Length > 0 && expectedSet.SetEquals(actual.CandidateNames))
-                                aliasOk++;
-                        }
-                        else if (truthSlot.ValueKind == JsonValueKind.String)
-                        {
-                            string truth = truthSlot.GetString()!;
-                            if (truth.Length > 0)
-                            {
-                                known++;
-                                if (actual.State == PerkSlotState.Perk && !string.IsNullOrWhiteSpace(actual.Name))
-                                {
-                                    named++;
-                                    if (string.Equals(actual.Name, truth, StringComparison.Ordinal))
-                                        correct++;
-                                    else
-                                        lines.Add($"WRONG: {file} R{rowNum}S{sIdx} truth={truth} pred={actual.Name} sc={actual.Score}");
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            double acc = named > 0 ? (double)correct / named * 100 : 0;
-            double cov = known > 0 ? (double)named / known * 100 : 0;
-            double avgMs = frameCount > 0 ? (double)totalMs / frameCount : 0;
-            lines.Add($"SUMMARY pos={pos} neg={neg} fp={fp} fn={fn} rows={expectedRows - missedRows}/{expectedRows} acc={correct}/{named} ({acc:F2}%) cov={named}/{known} ({cov:F2}%) alias={aliasOk}/{aliasTotal} avgMs={avgMs:F1}");
-        }
-        catch (Exception ex)
-        {
-            lines.Add($"ERROR: {ex}");
-        }
-        finally
-        {
-            File.WriteAllLines(reportPath, lines, Encoding.UTF8);
-            Close();
-        }
-    }
-
-    private async Task RunWgcSelfTestAsync(string reportPath)
-    {
-        List<string> log = [];
-        try
-        {
-            string currentHk = GlobalHotKey.Presets[Math.Max(0, HotKeyCombo.SelectedIndex)].Id;
-            using GlobalHotKey conflictProbe = new();
-            conflictProbe.Attach(this);
-            (bool conflictOk, string conflictMsg) = conflictProbe.Register(currentHk);
-            log.Add($"hotkey_conflict_detected={!conflictOk} msg={conflictMsg}");
-            ApplySelectedHotKey();
-
-            double prevScale = Scale.Value;
-            Scale.Value = 95;
-            UserSettings reloaded = SettingsStore.Load();
-            log.Add($"settings_saved_scale={reloaded.Scale:0} hotkey={reloaded.HotKey}");
-            Scale.Value = prevScale;
-
-            string[] sequence =
-            [
-                @"C:\Users\georg\AppData\Local\Temp\RavenHud-holdout-yt-1440p\m01-players.png",
-                @"C:\Users\georg\AppData\Local\Temp\RavenHud-holdout-yt-1440p\m01-hud.png",
-                @"C:\Users\georg\AppData\Local\Temp\RavenHud-holdout-yt-1440p\m02-players.png",
-                @"C:\Users\georg\AppData\Local\Temp\RavenHud-holdout-yt-1440p\s01-loading.png",
-                @"C:\Users\georg\AppData\Local\Temp\RavenHud-holdout-yt-1440p\m03-players.png",
-                @"C:\Users\georg\AppData\Local\Temp\RavenHud-holdout-yt-1440p\s02-score.png"
-            ];
-
-            Image stageImage = new() { Stretch = Stretch.Fill };
-            Window stage = new()
-            {
-                Title = "RavenHUD WGC Stage",
-                WindowStyle = WindowStyle.None,
-                ResizeMode = ResizeMode.NoResize,
-                Left = 0,
-                Top = 0,
-                Width = SystemParameters.PrimaryScreenWidth,
-                Height = SystemParameters.PrimaryScreenHeight,
-                Background = Brushes.Black,
-                ShowInTaskbar = false,
-                Content = stageImage
-            };
-
-            void ShowStageFile(string p)
-            {
-                BitmapImage bmp = new();
-                bmp.BeginInit();
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
-                bmp.UriSource = new Uri(p, UriKind.Absolute);
-                bmp.EndInit();
-                bmp.Freeze();
-                stageImage.Source = bmp;
-            }
-
-            ShowStageFile(sequence[1]);
-            stage.Show();
-            await Task.Delay(300);
-
-            nint stageHwnd = new WindowInteropHelper(stage).Handle;
-            await Task.Run(() => recognizer.EnsureLoaded(settings.AssetsDir));
-            StartCaptureOnHandle(stageHwnd, stage.Title, enableScreenOverlay: false);
-            await Task.Delay(400);
-
-            string[] labels = ["match1_players", "match1_hud_kept", "match2_players_updated", "loading_reset", "match3_players", "scoreboard_reset"];
-            for (int step = 0; step < sequence.Length; step++)
-            {
-                ShowStageFile(sequence[step]);
-                await Task.Delay(700);
-                int named = currentSnapshot.Rows.Sum(r => r.Slots.Count(s => s.State == PerkSlotState.Perk));
-                log.Add($"step={labels[step]} state={currentSnapshot.StateKind} rows={currentSnapshot.Rows.Length} named={named} status={currentSnapshot.SummaryText}");
-            }
-
-            stage.Close();
-            await Task.Delay(500);
-            log.Add($"after_close state={currentSnapshot.StateKind} rows={currentSnapshot.Rows.Length} capturing={capture.IsCapturing}");
-        }
-        catch (Exception ex)
-        {
-            log.Add($"ERROR: {ex}");
-        }
-        finally
-        {
-            StopWindowCapture();
-            File.WriteAllLines(reportPath, log, Encoding.UTF8);
-            Close();
-        }
-    }
-
     private void PreviewChanged(object sender, RoutedEventArgs e)
     {
         SaveCurrentSettings();
+        PublishWebCompanionState();
         Refresh();
     }
 
     private void PreviewChanged(object? sender, EventArgs e) => Refresh();
 
+    private void ApplyCompactPresetClick(object sender, RoutedEventArgs e) =>
+        ApplyHudPreset(cards: true, theme: "Glass", iconSize: 30, fontSize: 0, scale: 95, opacity: 75, hideHeader: true, showSummary: true, showKillerHint: true);
+
+    private void ApplyBalancedPresetClick(object sender, RoutedEventArgs e) =>
+        ApplyHudPreset(cards: true, theme: "Classic", iconSize: 36, fontSize: 9, scale: 100, opacity: 88, hideHeader: false, showSummary: true, showKillerHint: true);
+
+    private void ApplyReadablePresetClick(object sender, RoutedEventArgs e) =>
+        ApplyHudPreset(cards: false, theme: "Contrast", iconSize: 42, fontSize: 11, scale: 105, opacity: 94, hideHeader: false, showSummary: true, showKillerHint: true);
+
+    private void ApplyHudPreset(
+        bool cards,
+        string theme,
+        double iconSize,
+        double fontSize,
+        double scale,
+        double opacity,
+        bool hideHeader,
+        bool showSummary,
+        bool showKillerHint)
+    {
+        initializing = true;
+        try
+        {
+            Cards.IsChecked = cards;
+            Column.IsChecked = !cards;
+            ThemeClassic.IsChecked = theme == "Classic";
+            ThemeGlass.IsChecked = theme == "Glass";
+            ThemeContrast.IsChecked = theme == "Contrast";
+            IconSizeSlider.Value = iconSize;
+            FontSizeSlider.Value = fontSize;
+            Scale.Value = scale;
+            HudOpacity.Value = opacity;
+            HideHeaderCheck.IsChecked = hideHeader;
+            ShowPerkSummaryCheck.IsChecked = showSummary;
+            ShowKillerHintCheck.IsChecked = showKillerHint;
+        }
+        finally
+        {
+            initializing = false;
+        }
+
+        SaveCurrentSettings();
+        PublishWebCompanionState();
+        Refresh();
+    }
+
     private void SettingsToggleChanged(object sender, RoutedEventArgs e)
     {
         SaveCurrentSettings();
+        PublishWebCompanionState();
         Refresh();
     }
 
@@ -1211,8 +1079,12 @@ public partial class PreviewWindow : Window
         if (!screenMode && MapDragModeToggle.IsChecked == true)
             MapDragModeToggle.IsChecked = false;
         overlay.Owner = screenMode ? null : this;
+        overlay.ResetPositionCache();
         if (mapOverlay is not null)
+        {
             mapOverlay.Owner = screenMode ? null : this;
+            mapOverlay.ResetPositionCache();
+        }
         Refresh();
     }
 
@@ -1252,8 +1124,8 @@ public partial class PreviewWindow : Window
         }
 
         string assetsDir = recognizer.FindAssetsPath(settings.AssetsDir) ?? NativeRecognizer.GetDefaultAssetsDir();
-        catalogCts?.Cancel();
-        catalogCts = new CancellationTokenSource();
+        CancellationTokenSource cts = ReplaceCts(ref catalogCts);
+        CancellationToken ct = cts.Token;
         DownloadCatalogButton.IsEnabled = false;
         SetLiveStatus(LiveStateKind.Processing, isAutoStartup
             ? "Первый запуск: автозагрузка каталога (179 значков)…"
@@ -1266,16 +1138,19 @@ public partial class PreviewWindow : Window
                 SetLiveStatus(LiveStateKind.Processing, $"Загрузка каталога: {p.done} / {p.total}…");
             });
             (int downloaded, int verified, int total) = await CatalogDownloader.EnsureCatalogAsync(
-                recDir, assetsDir, progress, catalogCts.Token);
+                recDir, assetsDir, progress, ct);
             settings.AssetsDir = assetsDir;
+            liveCoordinator.SetAssetsDir(assetsDir);
             SaveCurrentSettings();
             recognizer.Invalidate();
+            overlay?.ClearIconCache();
             bool hasRef = File.Exists(Path.Combine(assetsDir, "match-details.png"));
             string hint = hasRef
                 ? $"Каталог готов: {total} значков (скачано {downloaded}, проверено {verified})."
                 : $"Каталог загружен ({total} значков). Осталось указать один эталон Match Details.";
             SetLiveStatus(LiveStateKind.Ready, hint);
             RefreshAssetsReadinessUI();
+            Refresh();
         }
         catch (OperationCanceledException)
         {
@@ -1283,6 +1158,7 @@ public partial class PreviewWindow : Window
         }
         catch (Exception ex)
         {
+            AppLogger.Error("Ошибка загрузки каталога значков.", ex);
             SetLiveStatus(LiveStateKind.CaptureError, $"Ошибка загрузки каталога: {ex.Message}");
         }
         finally
@@ -1320,8 +1196,10 @@ public partial class PreviewWindow : Window
             }
 
             settings.AssetsDir = assetsDir;
+            liveCoordinator.SetAssetsDir(assetsDir);
             SaveCurrentSettings();
             recognizer.Invalidate();
+            overlay?.ClearIconCache();
             (bool ok, string msg) = await Task.Run(() => recognizer.EnsureLoaded(assetsDir));
             SetLiveStatus(ok ? LiveStateKind.Ready : LiveStateKind.CaptureError,
                 ok ? $"Эталон сохранён и проверен ({msg})." : msg);
@@ -1330,6 +1208,127 @@ public partial class PreviewWindow : Window
         catch (Exception ex)
         {
             SetLiveStatus(LiveStateKind.CaptureError, $"Не удалось сохранить эталон: {ex.Message}");
+        }
+    }
+
+    private async void CaptureLayoutReferenceClick(object sender, RoutedEventArgs e)
+    {
+        CaptureLayoutButton.IsEnabled = false;
+        BannerCaptureLayoutButton.IsEnabled = false;
+        try
+        {
+            nint myHwnd = new WindowInteropHelper(this).Handle;
+            nint targetHwnd = 0;
+            if (capture.IsCapturing && WindowCaptureService.IsWindowAlive(capture.TargetHandle))
+            {
+                targetHwnd = capture.TargetHandle;
+            }
+            else
+            {
+                List<WindowTarget> windows = WindowCaptureService.EnumerateVisibleWindows(myHwnd);
+                WindowTarget? dbd = WindowCaptureService.FindDeadByDaylightWindow(windows);
+                if (dbd is not null)
+                {
+                    targetHwnd = dbd.Handle;
+                    TargetWindowCombo.ItemsSource = windows;
+                    TargetWindowCombo.SelectedItem = dbd;
+                }
+                else if (TargetWindowCombo.SelectedItem is WindowTarget selected && WindowCaptureService.IsWindowAlive(selected.Handle))
+                {
+                    targetHwnd = selected.Handle;
+                }
+            }
+
+            if (targetHwnd == 0)
+            {
+                SetLiveStatus(LiveStateKind.CaptureError,
+                    "Окно Dead by Daylight (или выбранное окно) не найдено. Откройте игру на вкладке Tab → Match Details → Players и повторите.");
+                return;
+            }
+
+            SetLiveStatus(LiveStateKind.Processing, "Захват кадра Match Details из окна игры…");
+            (byte[] Bgra, int Width, int Height)? frame = await liveCoordinator.CaptureFrameSnapshotAsync(targetHwnd);
+            if (frame is null)
+            {
+                SetLiveStatus(LiveStateKind.CaptureError,
+                    "Не удалось захватить кадр из окна игры (проверьте, что окно не свёрнуто).");
+                return;
+            }
+
+            string assetsDir = !string.IsNullOrWhiteSpace(settings.AssetsDir)
+                ? settings.AssetsDir
+                : NativeRecognizer.GetDefaultAssetsDir();
+            Directory.CreateDirectory(assetsDir);
+            string dest = Path.Combine(assetsDir, "match-details.png");
+            byte[]? previousRefBytes = File.Exists(dest) ? await File.ReadAllBytesAsync(dest) : null;
+
+            await Task.Run(() =>
+            {
+                BitmapSource bmp = BitmapSource.Create(
+                    frame.Value.Width,
+                    frame.Value.Height,
+                    96,
+                    96,
+                    PixelFormats.Bgra32,
+                    null,
+                    frame.Value.Bgra,
+                    frame.Value.Width * 4);
+                bmp.Freeze();
+                PngBitmapEncoder encoder = new();
+                encoder.Frames.Add(BitmapFrame.Create(bmp));
+                using FileStream outFs = File.Create(dest);
+                encoder.Save(outFs);
+            });
+
+            (bool loaded, string loadMsg, RecognitionOutcome outcome) = await Task.Run(() =>
+            {
+                recognizer.Invalidate();
+                (bool ok, string msg) = recognizer.EnsureLoaded(assetsDir);
+                RecognitionOutcome rec = recognizer.RecognizeFile(dest, assetsDir);
+                return (ok, msg, rec);
+            });
+
+            if (loaded && outcome.MatchDetails && outcome.Snapshot is not null)
+            {
+                int foundPerks = outcome.Snapshot.Rows.Sum(r =>
+                    r.Slots.Count(s => s.State == PerkSlotState.Perk || s.IsSamePerkAlias));
+                settings.AssetsDir = assetsDir;
+                liveCoordinator.SetAssetsDir(assetsDir);
+                SaveCurrentSettings();
+                overlay?.ClearIconCache();
+                SetLiveStatus(LiveStateKind.Ready,
+                    $"Эталон захвачен и подтверждён: найдено {foundPerks}/16 перков.");
+                RefreshAssetsReadinessUI();
+            }
+            else
+            {
+                if (previousRefBytes is not null)
+                    await File.WriteAllBytesAsync(dest, previousRefBytes);
+                else if (File.Exists(dest))
+                    File.Delete(dest);
+
+                await Task.Run(() =>
+                {
+                    recognizer.Invalidate();
+                    if (previousRefBytes is not null)
+                        recognizer.EnsureLoaded(assetsDir);
+                });
+
+                string reason = previousRefBytes is not null
+                    ? "На захваченном кадре не открыт экран Match Details → Players; выполнен откат к прошлому эталону."
+                    : $"На захваченном кадре не открыт экран Match Details → Players ({loadMsg}). Откройте Tab → Match Details → Players в игре и повторите.";
+                SetLiveStatus(LiveStateKind.LowConfidence, reason);
+                RefreshAssetsReadinessUI();
+            }
+        }
+        catch (Exception ex)
+        {
+            SetLiveStatus(LiveStateKind.CaptureError, $"Не удалось захватить эталон: {ex.Message}");
+        }
+        finally
+        {
+            CaptureLayoutButton.IsEnabled = true;
+            BannerCaptureLayoutButton.IsEnabled = true;
         }
     }
 
@@ -1375,175 +1374,74 @@ public partial class PreviewWindow : Window
         StartCaptureOnHandle(target.Handle, target.Title);
     }
 
-    private void StartCaptureOnHandle(nint hwnd, string title, bool enableScreenOverlay = true)
+    private void StartCaptureOnHandle(nint hwnd, string title, bool enableScreenOverlay = true) =>
+        liveCoordinator.StartCapture(hwnd, title, enableScreenOverlay);
+
+    private void StopWindowCapture() =>
+        liveCoordinator.StopCapture();
+
+    private bool ClearMapIfConfigured()
     {
+        if (MapClearOnEndCheck.IsChecked != true || currentMap is null)
+            return false;
+
+        currentMap = null;
+        updatingMapCombo = true;
         try
         {
-            capture.Start(hwnd);
-            lastLiveFrameTicks = Environment.TickCount64;
-            liveCaptureWasInterrupted = false;
-            CaptureToggleButton.Content = "Остановить захват";
-            if (enableScreenOverlay && ScreenOverlayToggle.IsChecked != true)
-                ScreenOverlayToggle.IsChecked = true;
-            ApplySnapshot(TeamSnapshot.Waiting($"Ожидание Match Details в «{title}»…"), LiveStateKind.Waiting);
-            _ = Task.Run(() => recognizer.EnsureLoaded(settings.AssetsDir));
+            MapCombo.SelectedItem = null;
         }
-        catch (Exception ex)
+        finally
         {
-            SetLiveStatus(LiveStateKind.CaptureError, $"Ошибка захвата: {ex.Message}");
+            updatingMapCombo = false;
         }
+        UpdateMapPackStatus();
+        return true;
     }
 
-    private void StopWindowCapture()
+    private void OnTrackedWindowEvent()
     {
-        capture.Stop();
-        CaptureToggleButton.Content = "Начать захват окна";
-        if (!currentSnapshot.IsDemo && currentSnapshot.Rows.Length == 0)
-            SetLiveStatus(LiveStateKind.Waiting, "Захват остановлен.");
-        Refresh();
+        if (ScreenOverlayToggle.IsChecked == true || capture.IsCapturing)
+            Refresh();
     }
 
-    private void OnLiveCaptureClosed()
+    private bool IsPerksAutoHidden()
     {
-        Dispatcher.InvokeAsync(() =>
-        {
-            CaptureToggleButton.Content = "Начать захват окна";
-            ApplySnapshot(TeamSnapshot.Waiting("Очищено: отслеживаемое окно закрыто."), LiveStateKind.Waiting);
-        });
-    }
-
-    private void OnLiveCaptureError(string error)
-    {
-        Dispatcher.InvokeAsync(() => SetLiveStatus(LiveStateKind.CaptureError, $"Ошибка захвата: {error}"));
-    }
-
-    private void OnLiveFrameCaptured(byte[] bgra, int width, int height)
-    {
-        Volatile.Write(ref lastLiveFrameTicks, Environment.TickCount64);
-        if (Interlocked.CompareExchange(ref liveProcessing, 1, 0) != 0)
-            return;
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                bool resumedAfterBreak = liveCaptureWasInterrupted;
-                liveCaptureWasInterrupted = false;
-                RecognitionOutcome outcome = recognizer.RecognizeBgra(bgra, width, height, settings.AssetsDir, "WGC");
-                TeamSnapshot? enrichedSnapshot = outcome.Snapshot;
-                if (enrichedSnapshot is not null && outcome.NormalizedFrame is not null && playerOcr.IsAvailable)
-                    enrichedSnapshot = await EnrichSnapshotWithPlayersAsync(enrichedSnapshot, outcome.NormalizedFrame);
-                MapEntry? detectedMap = null;
-                if (outcome.MatchDetails && mapOcr.IsAvailable && settings.MinimapAutoOcr)
-                {
-                    string ocrText = await mapOcr.ReadMapStripFromBgraAsync(bgra, width, height);
-                    detectedMap = mapCatalog.MatchFromOcrText(ocrText);
-                }
-
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    if (!capture.IsCapturing)
-                        return;
-
-                    if (!outcome.Success)
-                    {
-                        SetLiveStatus(LiveStateKind.CaptureError, outcome.StatusText);
-                        return;
-                    }
-
-                    if (detectedMap is not null && detectedMap != currentMap)
-                        ApplyDetectedMap(detectedMap);
-
-                    if (enrichedSnapshot is not null)
-                    {
-                        TeamSnapshot merged = MergeWithPreviousMatchSnapshot(currentSnapshot, enrichedSnapshot);
-                        bool isNewData = !SnapshotsHaveSameContent(currentSnapshot, merged);
-                        if (isNewData || currentSnapshot.StateKind != merged.StateKind)
-                        {
-                            ApplySnapshot(merged, merged.StateKind);
-                            if (isNewData && SoundOnUpdateCheck.IsChecked == true)
-                                SoftChime.Play();
-                        }
-                    }
-                    else if (outcome.Screen == ScreenKind.Loading)
-                    {
-                        if (MapClearOnEndCheck.IsChecked == true)
-                        {
-                            currentMap = null;
-                            currentMapAutoDetected = false;
-                        }
-                        if (!currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
-                            ApplySnapshot(TeamSnapshot.Waiting("Очищено: обнаружен экран загрузки."), LiveStateKind.Waiting);
-                        else
-                            SetLiveStatus(LiveStateKind.Waiting, "Экран загрузки · ожидание матча…");
-                    }
-                    else if (outcome.Screen == ScreenKind.LobbyOrSummary)
-                    {
-                        if (MapClearOnEndCheck.IsChecked == true)
-                        {
-                            currentMap = null;
-                            currentMapAutoDetected = false;
-                        }
-                        if (!currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
-                            ApplySnapshot(TeamSnapshot.Waiting("Очищено: обнаружено лобби или итоговый экран."), LiveStateKind.Waiting);
-                        else
-                            SetLiveStatus(LiveStateKind.Waiting, "Лобби / итоги · ожидание матча…");
-                    }
-                    else if (resumedAfterBreak && !currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
-                    {
-                        ApplySnapshot(TeamSnapshot.Waiting("Очищено после прерывания захвата."), LiveStateKind.Waiting);
-                    }
-                });
-            }
-            finally
-            {
-                Interlocked.Exchange(ref liveProcessing, 0);
-            }
-        });
+        int autoHideSec = AutoHideCombo.SelectedIndex >= 0 && AutoHideCombo.SelectedIndex < AutoHidePresets.Length
+            ? AutoHidePresets[AutoHideCombo.SelectedIndex].Seconds
+            : 0;
+        return autoHideSec > 0
+            && DragModeToggle.IsChecked != true
+            && !currentSnapshot.IsDemo
+            && lastSnapshotUpdateTicks > 0
+            && Environment.TickCount64 - lastSnapshotUpdateTicks > autoHideSec * 1000L;
     }
 
     private void OnLiveTimerTick(object? sender, EventArgs e)
     {
-        if (capture.IsCapturing)
+        bool needsRefresh = liveCoordinator.Tick();
+        if (webCompanion.IsRunning)
         {
-            nint target = capture.TargetHandle;
-            if (!WindowCaptureService.IsWindowAlive(target))
-            {
-                capture.Stop();
-                CaptureToggleButton.Content = "Начать захват окна";
-                ApplySnapshot(TeamSnapshot.Waiting("Очищено: окно закрыто."), LiveStateKind.Waiting);
-                return;
-            }
-
-            long silenceMs = Environment.TickCount64 - Volatile.Read(ref lastLiveFrameTicks);
-            if (silenceMs > 5000 && !liveCaptureWasInterrupted)
-            {
-                liveCaptureWasInterrupted = true;
-                if (!currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
-                    ApplySnapshot(currentSnapshot.AsStale("Устаревшие данные: прерывание захвата окна."), LiveStateKind.Stale);
-                else
-                    SetLiveStatus(LiveStateKind.Stale, "Прерывание захвата: нет новых кадров > 5 с.");
-            }
-        }
-        else if (AutoAttachGameCheck.IsChecked == true && !initializing)
-        {
-            long now = Environment.TickCount64;
-            if (lastAutoAttachProbeTicks == 0 || now - lastAutoAttachProbeTicks > 2500)
-            {
-                lastAutoAttachProbeTicks = now;
-                nint myHwnd = new WindowInteropHelper(this).Handle;
-                List<WindowTarget> windows = WindowCaptureService.EnumerateVisibleWindows(myHwnd);
-                WindowTarget? dbd = WindowCaptureService.FindDeadByDaylightWindow(windows);
-                if (dbd is not null)
-                {
-                    TargetWindowCombo.ItemsSource = windows;
-                    TargetWindowCombo.SelectedItem = dbd;
-                    StartCaptureOnHandle(dbd.Handle, dbd.Title);
-                }
-            }
+            bool boostNow = liveCoordinator.IsIntroBoostActive(MapIntroBoostCheck.IsChecked == true);
+            if (boostNow != lastPublishedIntroBoost)
+                PublishWebCompanionState();
         }
 
-        if (ScreenOverlayToggle.IsChecked == true || capture.IsCapturing)
+        if (ScreenOverlayToggle.IsChecked == true)
+        {
+            bool autoHideNow = IsPerksAutoHidden();
+            if (autoHideNow != lastAutoHideActive)
+            {
+                lastAutoHideActive = autoHideNow;
+                needsRefresh = true;
+            }
+        }
+        else
+        {
+            lastAutoHideActive = false;
+        }
+
+        if (needsRefresh)
             Refresh();
     }
 
@@ -1551,6 +1449,13 @@ public partial class PreviewWindow : Window
     {
         if (overlay is null)
             return;
+
+        if (webCompanion.IsRunning)
+        {
+            bool boostNow = liveCoordinator.IsIntroBoostActive(MapIntroBoostCheck.IsChecked == true);
+            if (boostNow != lastPublishedIntroBoost)
+                PublishWebCompanionState();
+        }
 
         IconSizeValue.Text = $"{IconSizeSlider.Value:0} px";
         FontSizeValue.Text = FontSizeSlider.Value < 6 ? "Скрыт" : $"{FontSizeSlider.Value:0} px";
@@ -1587,12 +1492,7 @@ public partial class PreviewWindow : Window
 
         Rect bounds = new(0, 0, Scene.ActualWidth, Scene.ActualHeight);
         if (showFrame && FrameImage.Source is ImageSource image)
-        {
-            double fit = Math.Min(bounds.Width / image.Width, bounds.Height / image.Height);
-            double width = image.Width * fit;
-            double height = image.Height * fit;
-            bounds = new Rect((bounds.Width - width) / 2, (bounds.Height - height) / 2, width, height);
-        }
+            bounds = OverlayPositioner.ComputeImageFitBounds(bounds, image.Width, image.Height);
 
         if (bounds.Width < 2 || bounds.Height < 2)
         {
@@ -1601,12 +1501,10 @@ public partial class PreviewWindow : Window
             return;
         }
 
-        double margin = Math.Min(20, Math.Min(bounds.Width, bounds.Height) * .07);
-        Size available = new(bounds.Width - 2 * margin, bounds.Height - 2 * margin);
+        double margin = OverlayPositioner.ComputePreviewMargin(bounds);
+        Size available = OverlayPositioner.ComputePreviewAvailableSize(bounds, margin);
         Size panel = overlay.UpdatePanel(CurrentOverlayStyle(), available);
-        Point origin = new(
-            bounds.X + margin + (available.Width - panel.Width) * (position % 3) / 2,
-            bounds.Y + margin + (available.Height - panel.Height) * (position / 3) / 2);
+        Point origin = OverlayPositioner.ComputePreviewOrigin(bounds, margin, available, panel, position);
 
         if (!overlay.IsVisible)
             overlay.Show();
@@ -1627,171 +1525,15 @@ public partial class PreviewWindow : Window
         }
 
         MapOverlayOptions mapOpts = CurrentMapOverlayOptions();
-        double previewCap = Math.Max(150, Math.Min(available.Width * 0.48, available.Height * 0.72));
+        double previewCap = OverlayPositioner.ComputePreviewMinimapCap(available);
         MapOverlayOptions clampedOpts = mapOpts with { Size = Math.Min(mapOpts.Size, previewCap) };
         Size mapPanel = mapOverlay.UpdateMap(clampedOpts);
 
-        Point mapOrigin = new(
-            bounds.X + margin + Math.Max(0, available.Width - mapPanel.Width) * (mapPosition % 3) / 2,
-            bounds.Y + margin + Math.Max(0, available.Height - mapPanel.Height) * (mapPosition / 3) / 2);
+        Point mapOrigin = OverlayPositioner.ComputePreviewOrigin(bounds, margin, available, mapPanel, mapPosition, clampNonNegative: true);
 
         if (!mapOverlay.IsVisible)
             mapOverlay.Show();
         mapOverlay.MoveTo(Scene.PointToScreen(mapOrigin), topmost: false);
-    }
-
-    private static TeamSnapshot MergeWithPreviousMatchSnapshot(TeamSnapshot current, TeamSnapshot incoming)
-    {
-        if (current.IsDemo || current.Rows.Length == 0 || incoming.Rows.Length == 0)
-            return incoming;
-
-        Dictionary<int, PlayerRow> curByRow = current.Rows.ToDictionary(r => r.RowNumber);
-        Dictionary<int, PlayerRow> incByRow = incoming.Rows.ToDictionary(r => r.RowNumber);
-
-        // Detect if incoming is a genuinely different match (2+ confident slots disagree)
-        int disagreements = 0;
-        foreach ((int rowNum, PlayerRow incRow) in incByRow)
-        {
-            if (!curByRow.TryGetValue(rowNum, out PlayerRow? curRow))
-                continue;
-            int count = Math.Min(curRow.Slots.Length, incRow.Slots.Length);
-            for (int s = 0; s < count; s++)
-            {
-                PerkSlot cs = curRow.Slots[s];
-                PerkSlot ins = incRow.Slots[s];
-                if (IsConfidentSlot(cs) && IsConfidentSlot(ins) && !SameSlotIdentity(cs, ins))
-                    disagreements++;
-            }
-        }
-        if (disagreements >= 2)
-            return incoming;
-
-        // Same match: merge slot-by-slot and name-by-name so hover tooltips in Tab never erase known perks/names
-        int[] allRowNums = curByRow.Keys.Union(incByRow.Keys).OrderBy(n => n).ToArray();
-        List<PlayerRow> mergedRows = [];
-        int namedCount = 0;
-        int candidateCount = 0;
-        int emptyCount = 0;
-        int totalSlots = 0;
-
-        foreach (int rowNum in allRowNums)
-        {
-            bool hasCur = curByRow.TryGetValue(rowNum, out PlayerRow? curRow);
-            bool hasInc = incByRow.TryGetValue(rowNum, out PlayerRow? incRow);
-
-            if (hasCur && !hasInc)
-            {
-                mergedRows.Add(curRow!);
-                CountSlots(curRow!.Slots, ref namedCount, ref candidateCount, ref emptyCount, ref totalSlots);
-                continue;
-            }
-            if (!hasCur && hasInc)
-            {
-                mergedRows.Add(incRow!);
-                CountSlots(incRow!.Slots, ref namedCount, ref candidateCount, ref emptyCount, ref totalSlots);
-                continue;
-            }
-
-            int slotLen = Math.Max(curRow!.Slots.Length, incRow!.Slots.Length);
-            PerkSlot[] mergedSlots = new PerkSlot[slotLen];
-            int incKnown = incRow.Slots.Count(IsConfidentSlot);
-            int curKnown = curRow.Slots.Count(IsConfidentSlot);
-            bool rowLooksOccluded = incKnown < curKnown;
-
-            for (int s = 0; s < slotLen; s++)
-            {
-                PerkSlot? cs = s < curRow.Slots.Length ? curRow.Slots[s] : null;
-                PerkSlot? ins = s < incRow.Slots.Length ? incRow.Slots[s] : null;
-                if (cs is null) mergedSlots[s] = ins!;
-                else if (ins is null) mergedSlots[s] = cs;
-                else if (ins.State == PerkSlotState.Unknown && cs.State != PerkSlotState.Unknown)
-                    mergedSlots[s] = cs;
-                else if (IsConfidentSlot(ins) && (!IsConfidentSlot(cs) || ins.Score >= cs.Score - 0.02))
-                    mergedSlots[s] = ins;
-                else
-                    mergedSlots[s] = cs;
-            }
-
-            string? charName = PickBetterName(curRow.CharacterName, incRow.CharacterName, rowLooksOccluded);
-            string? playerName = PickBetterName(curRow.PlayerName, incRow.PlayerName, rowLooksOccluded);
-            PlayerRow mergedRow = new(rowNum, curRow.Inferred && incRow.Inferred, mergedSlots, charName, playerName);
-            mergedRows.Add(mergedRow);
-            CountSlots(mergedSlots, ref namedCount, ref candidateCount, ref emptyCount, ref totalSlots);
-        }
-
-        int resolved = namedCount + candidateCount + emptyCount;
-        bool lowConf = resolved < (int)Math.Ceiling(totalSlots * 0.75);
-        LiveStateKind stateKind = lowConf ? LiveStateKind.LowConfidence : LiveStateKind.Ready;
-        DateTime ts = incoming.UpdatedAt ?? DateTime.Now;
-        string details = $"{namedCount}/{totalSlots} перков";
-        if (candidateCount > 0) details += $" · {candidateCount} общ.";
-        if (emptyCount > 0) details += $" · {emptyCount} пуст.";
-        string badge = lowConf
-            ? $"НИЗК. УВЕР. · {namedCount}/{totalSlots} · {ts:HH:mm:ss}"
-            : $"{namedCount}/{totalSlots} · {ts:HH:mm:ss}";
-        string status = lowConf
-            ? $"Низкая уверенность ({details})"
-            : $"Обновлено {ts:HH:mm:ss} · {details}";
-
-        return new TeamSnapshot(false, stateKind, badge, status, mergedRows.ToArray(), ts);
-    }
-
-    private static bool IsConfidentSlot(PerkSlot s) => s.State is PerkSlotState.Perk or PerkSlotState.Candidate;
-
-    private static bool SameSlotIdentity(PerkSlot a, PerkSlot b)
-    {
-        if (a.State != b.State) return false;
-        if (a.State == PerkSlotState.Perk)
-            return string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
-        if (a.State == PerkSlotState.Candidate)
-            return string.Equals(a.TemplateId, b.TemplateId, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(a.CanonicalAlias, b.CanonicalAlias, StringComparison.OrdinalIgnoreCase);
-        return true;
-    }
-
-    private static string? PickBetterName(string? existing, string? incoming, bool rowLooksOccluded)
-    {
-        if (string.IsNullOrWhiteSpace(existing))
-            return string.IsNullOrWhiteSpace(incoming) ? null : incoming;
-        if (string.IsNullOrWhiteSpace(incoming))
-            return existing;
-        if (rowLooksOccluded)
-            return existing;
-        return incoming.Length >= existing.Length ? incoming : existing;
-    }
-
-    private static void CountSlots(PerkSlot[] slots, ref int named, ref int cand, ref int empty, ref int total)
-    {
-        foreach (PerkSlot s in slots)
-        {
-            total++;
-            if (s.State == PerkSlotState.Perk || s.IsSamePerkAlias) named++;
-            else if (s.State == PerkSlotState.Candidate) cand++;
-            else if (s.State == PerkSlotState.Empty) empty++;
-        }
-    }
-
-    private static bool SnapshotsHaveSameContent(TeamSnapshot a, TeamSnapshot b)
-    {
-        if (a.IsDemo != b.IsDemo || a.Rows.Length != b.Rows.Length)
-            return false;
-        for (int i = 0; i < a.Rows.Length; i++)
-        {
-            PlayerRow ra = a.Rows[i];
-            PlayerRow rb = b.Rows[i];
-            if (ra.RowNumber != rb.RowNumber
-                || !string.Equals(ra.CharacterName, rb.CharacterName, StringComparison.Ordinal)
-                || !string.Equals(ra.PlayerName, rb.PlayerName, StringComparison.Ordinal)
-                || ra.Slots.Length != rb.Slots.Length)
-                return false;
-            for (int s = 0; s < ra.Slots.Length; s++)
-            {
-                if (ra.Slots[s].State != rb.Slots[s].State
-                    || !string.Equals(ra.Slots[s].Name, rb.Slots[s].Name, StringComparison.Ordinal))
-                    return false;
-            }
-        }
-        return true;
     }
 
     private void PositionOverlayOnScreenOrTargetWindow()
@@ -1799,14 +1541,8 @@ public partial class PreviewWindow : Window
         if (overlay is null)
             return;
 
-        int autoHideSec = AutoHideCombo.SelectedIndex >= 0 && AutoHideCombo.SelectedIndex < AutoHidePresets.Length
-            ? AutoHidePresets[AutoHideCombo.SelectedIndex].Seconds
-            : 0;
-        bool autoHidePerks = autoHideSec > 0
-            && DragModeToggle.IsChecked != true
-            && !currentSnapshot.IsDemo
-            && lastSnapshotUpdateTicks > 0
-            && Environment.TickCount64 - lastSnapshotUpdateTicks > autoHideSec * 1000L;
+        bool autoHidePerks = IsPerksAutoHidden();
+        lastAutoHideActive = autoHidePerks;
 
         DpiScale previewDpi = VisualTreeHelper.GetDpi(this);
         double targetScaleX = previewDpi.DpiScaleX;
@@ -1842,10 +1578,10 @@ public partial class PreviewWindow : Window
             physicalBounds = new Rect(pb.Left, pb.Top, pb.Width, pb.Height);
         }
 
-        double dipWidth = physicalBounds.Width / targetScaleX;
-        double dipHeight = physicalBounds.Height / targetScaleY;
-        double margin = 24;
-        Size available = new(Math.Max(100, dipWidth - 2 * margin), Math.Max(100, dipHeight - 2 * margin));
+        Size available = OverlayPositioner.ComputeAvailableDipSize(physicalBounds, targetScaleX, targetScaleY);
+        lastTargetPhysicalBounds = physicalBounds;
+        lastTargetScaleX = targetScaleX;
+        lastTargetScaleY = targetScaleY;
 
         if (autoHidePerks)
         {
@@ -1854,27 +1590,11 @@ public partial class PreviewWindow : Window
         else if (!overlay.IsDragging)
         {
             Size panel = overlay.UpdatePanel(CurrentOverlayStyle(), available);
-            double panelPhysW = panel.Width * targetScaleX;
-            double panelPhysH = panel.Height * targetScaleY;
-
-            Point physical;
-            bool customInBounds = settings.UseCustomPosition
-                && settings.CustomPosX >= physicalBounds.Left - 80
-                && settings.CustomPosX < physicalBounds.Right - 40
-                && settings.CustomPosY >= physicalBounds.Top - 40
-                && settings.CustomPosY < physicalBounds.Bottom - 40;
-            if (customInBounds)
-            {
-                double clampedX = Math.Clamp(settings.CustomPosX, physicalBounds.Left, Math.Max(physicalBounds.Left, physicalBounds.Right - panelPhysW));
-                double clampedY = Math.Clamp(settings.CustomPosY, physicalBounds.Top, Math.Max(physicalBounds.Top, physicalBounds.Bottom - panelPhysH));
-                physical = new Point(clampedX, clampedY);
-            }
-            else
-            {
-                double dipX = margin + Math.Max(0, available.Width - panel.Width) * (position % 3) / 2;
-                double dipY = margin + Math.Max(0, available.Height - panel.Height) * (position / 3) / 2;
-                physical = new Point(physicalBounds.Left + dipX * targetScaleX, physicalBounds.Top + dipY * targetScaleY);
-            }
+            lastOverlayPanelDipSize = panel;
+            Point physical = OverlayPositioner.ComputePhysicalPosition(
+                physicalBounds, panel, targetScaleX, targetScaleY,
+                position, settings.UseCustomPosition, settings.CustomPosX, settings.CustomPosY,
+                OverlayPositioner.DefaultScreenMarginDip, settings.CustomRelX, settings.CustomRelY);
 
             if (!overlay.IsVisible)
                 overlay.Show();
@@ -1890,27 +1610,12 @@ public partial class PreviewWindow : Window
             else if (!mapOverlay.IsDragging)
             {
                 Size mapPanel = mapOverlay.UpdateMap(CurrentMapOverlayOptions());
-                double mapPhysW = mapPanel.Width * targetScaleX;
-                double mapPhysH = mapPanel.Height * targetScaleY;
+                lastMapPanelDipSize = mapPanel;
+                Point mapPhysical = OverlayPositioner.ComputePhysicalPosition(
+                    physicalBounds, mapPanel, targetScaleX, targetScaleY,
+                    mapPosition, settings.MinimapUseCustomPos, settings.MinimapCustomX, settings.MinimapCustomY,
+                    OverlayPositioner.DefaultScreenMarginDip, settings.MinimapRelX, settings.MinimapRelY);
 
-                Point mapPhysical;
-                bool mapCustomInBounds = settings.MinimapUseCustomPos
-                    && settings.MinimapCustomX >= physicalBounds.Left - 80
-                    && settings.MinimapCustomX < physicalBounds.Right - 40
-                    && settings.MinimapCustomY >= physicalBounds.Top - 40
-                    && settings.MinimapCustomY < physicalBounds.Bottom - 40;
-                if (mapCustomInBounds)
-                {
-                    double clampedX = Math.Clamp(settings.MinimapCustomX, physicalBounds.Left, Math.Max(physicalBounds.Left, physicalBounds.Right - mapPhysW));
-                    double clampedY = Math.Clamp(settings.MinimapCustomY, physicalBounds.Top, Math.Max(physicalBounds.Top, physicalBounds.Bottom - mapPhysH));
-                    mapPhysical = new Point(clampedX, clampedY);
-                }
-                else
-                {
-                    double mDipX = margin + Math.Max(0, available.Width - mapPanel.Width) * (mapPosition % 3) / 2;
-                    double mDipY = margin + Math.Max(0, available.Height - mapPanel.Height) * (mapPosition / 3) / 2;
-                    mapPhysical = new Point(physicalBounds.Left + mDipX * targetScaleX, physicalBounds.Top + mDipY * targetScaleY);
-                }
                 if (!mapOverlay.IsVisible)
                     mapOverlay.Show();
                 mapOverlay.MoveTo(mapPhysical, topmost: true);
@@ -1929,6 +1634,10 @@ public partial class PreviewWindow : Window
         Scale.Value = DefaultScale;
         HudOpacity.Value = DefaultOpacity;
         settings.UseCustomPosition = false;
+        settings.CustomPosX = -1;
+        settings.CustomPosY = -1;
+        settings.CustomRelX = -1;
+        settings.CustomRelY = -1;
         DragModeToggle.IsChecked = false;
         positionButtons[DefaultPosition].IsChecked = true;
         ScreenOverlayToggle.IsChecked = false;
@@ -1940,22 +1649,49 @@ public partial class PreviewWindow : Window
         RussianPerksCheck.IsChecked = true;
         HighlightKeyPerksCheck.IsChecked = true;
         ShowPerkSummaryCheck.IsChecked = true;
+        ShowKillerHintCheck.IsChecked = true;
         HideHeaderCheck.IsChecked = false;
         MinimizeToTrayCheck.IsChecked = true;
         HotKeyCombo.SelectedIndex = 0;
+        ShowMinimapToggle.IsChecked = true;
+        MapSizeSlider.Value = DefaultMapSize;
+        MapOpacitySlider.Value = DefaultMapOpacity;
+        SetMapRotationRadio(0);
+        settings.MinimapUseCustomPos = false;
+        settings.MinimapCustomX = -1;
+        settings.MinimapCustomY = -1;
+        settings.MinimapRelX = -1;
+        settings.MinimapRelY = -1;
+        MapDragModeToggle.IsChecked = false;
+        mapPositionButtons[DefaultMapPosition].IsChecked = true;
+        MapAutoOcrCheck.IsChecked = true;
+        MapIntroBoostCheck.IsChecked = true;
+        MapShowClockCheck.IsChecked = false;
+        MapClearOnEndCheck.IsChecked = false;
+        WebCompanionToggle.IsChecked = false;
+        WebCompanionLanCheck.IsChecked = false;
         overlayHiddenByHotKey = false;
         UpdatePositionModeNote();
+        UpdateMapPositionNote();
+        UpdateMapPackStatus();
+        liveCoordinator.ResetIntroState();
+        SetMapAutoDetected(false);
         ApplySnapshot(TeamSnapshot.Demo, LiveStateKind.Demo);
         SaveCurrentSettings();
     }
 
     private void RestoreDemo(object sender, RoutedEventArgs e)
     {
+        liveCoordinator.ResetIntroState();
+        SetMapAutoDetected(false);
         ApplySnapshot(TeamSnapshot.Demo, LiveStateKind.Demo);
     }
 
     private void ClearMatch(object sender, RoutedEventArgs e)
     {
+        liveCoordinator.ResetIntroState();
+        SetMapAutoDetected(false);
+        liveCoordinator.ResetLobbyCheck();
         ApplySnapshot(TeamSnapshot.Waiting("Данные прошлого матча очищены вручную."), LiveStateKind.Waiting);
     }
 
@@ -2009,34 +1745,51 @@ public partial class PreviewWindow : Window
 
     private async Task RecognizeFileAsync(string imagePath, bool keepPreviousIfNotMatchDetails)
     {
-        recognitionCts?.Cancel();
-        recognitionCts = new CancellationTokenSource();
-        CancellationToken ct = recognitionCts.Token;
+        CancellationTokenSource cts = ReplaceCts(ref recognitionCts);
+        CancellationToken ct = cts.Token;
+        string? assetsDir = liveCoordinator.GetAssetsDir();
 
         SetLiveStatus(LiveStateKind.Processing, $"Обработка {Path.GetFileName(imagePath)}…");
         RecognizeButton.IsEnabled = false;
 
         try
         {
-            RecognitionOutcome outcome = await Task.Run(() => recognizer.RecognizeFile(imagePath, settings.AssetsDir), ct);
+            RecognitionOutcome outcome = await Task.Run(() => recognizer.RecognizeFile(imagePath, assetsDir), ct);
             if (ct.IsCancellationRequested)
                 return;
 
             if (outcome.Snapshot is not null)
             {
-                TeamSnapshot snapshot = await EnrichSnapshotWithPlayersAsync(outcome.Snapshot, outcome.NormalizedFrame);
+                TeamSnapshot snapshot = await liveCoordinator.EnrichSnapshotWithPlayersAsync(outcome.Snapshot, outcome.NormalizedFrame);
+                snapshot = await liveCoordinator.EnrichSnapshotWithKillerAsync(snapshot, outcome.NormalizedFrame);
                 if (mapOcr.IsAvailable && MapAutoOcrCheck.IsChecked == true)
                 {
-                    string ocrText = await mapOcr.ReadMapStripFromFileAsync(imagePath);
+                    string ocrText = await mapOcr.ReadMapStripFromFileAsync(
+                        imagePath, text => mapCatalog.MatchFromOcrText(text) is not null);
                     MapEntry? detected = mapCatalog.MatchFromOcrText(ocrText);
                     if (detected is not null)
                         ApplyDetectedMap(detected);
                 }
                 ApplySnapshot(snapshot, snapshot.StateKind);
             }
-            else if (outcome.Screen is ScreenKind.Loading or ScreenKind.LobbyOrSummary && !currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
+            else if (outcome.Screen is ScreenKind.Loading or ScreenKind.LobbyOrSummary)
             {
-                ApplySnapshot(TeamSnapshot.Waiting($"Очищено: {outcome.StatusText}."), LiveStateKind.Waiting);
+                SetMapAutoDetected(false);
+                bool mapCleared = ClearMapIfConfigured();
+                if (!currentSnapshot.IsDemo && currentSnapshot.Rows.Length > 0)
+                    ApplySnapshot(TeamSnapshot.Waiting($"Очищено: {outcome.StatusText}."), LiveStateKind.Waiting);
+                else if (!keepPreviousIfNotMatchDetails)
+                {
+                    SetLiveStatus(LiveStateKind.Waiting, outcome.StatusText);
+                    if (mapCleared)
+                        Refresh();
+                }
+                else
+                {
+                    WatchStatus.Text = $"Папка: {activeWatchFolder} · пропуск ({outcome.StatusText})";
+                    if (mapCleared)
+                        Refresh();
+                }
             }
             else if (!keepPreviousIfNotMatchDetails)
             {
@@ -2047,6 +1800,10 @@ public partial class PreviewWindow : Window
                 WatchStatus.Text = $"Папка: {activeWatchFolder} · пропуск ({outcome.StatusText})";
             }
         }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
         finally
         {
             RecognizeButton.IsEnabled = !string.IsNullOrWhiteSpace(framePath);
@@ -2056,19 +1813,148 @@ public partial class PreviewWindow : Window
     private void ApplySnapshot(TeamSnapshot snapshot, LiveStateKind statusKind)
     {
         currentSnapshot = snapshot;
+        liveCoordinator.UpdateLatestSnapshot(snapshot);
         lastSnapshotUpdateTicks = Environment.TickCount64;
         string? resolvedAssets = recognizer.FindAssetsPath(settings.AssetsDir);
         bool useRussian = RussianPerksCheck.IsChecked == true;
         bool highlight = HighlightKeyPerksCheck.IsChecked == true;
+        KillerEntry? killer = killerCatalog.FindById(snapshot.KillerId);
         overlay?.SetTeamData(
             snapshot,
             slot => recognizer.ResolveLocalIconPath(slot, resolvedAssets),
             name => recognizer.TranslatePerkName(name, useRussian),
-            highlight);
+            highlight,
+            killer);
         DemoButton.IsEnabled = !snapshot.IsDemo;
         ClearButton.IsEnabled = !snapshot.IsDemo && snapshot.Rows.Length > 0;
         SetLiveStatus(statusKind, snapshot.SummaryText);
+        PublishWebCompanionState();
         Refresh();
+    }
+
+    private void WebCompanionSettingsChanged(object sender, RoutedEventArgs e)
+    {
+        if (initializing)
+            return;
+        SaveCurrentSettings();
+        ApplyWebCompanionState(showErrors: true);
+        PublishWebCompanionState();
+    }
+
+    private void ApplyWebCompanionState(bool showErrors)
+    {
+        if (WebCompanionToggle is null || WebCompanionLanCheck is null || WebCompanionInfoPanel is null)
+            return;
+
+        bool wantEnabled = WebCompanionToggle.IsChecked == true;
+        bool wantLan = WebCompanionLanCheck.IsChecked == true;
+
+        if (!wantEnabled)
+        {
+            webCompanion.Stop();
+            WebCompanionToggle.Content = "Веб-компаньон: выкл.";
+            WebCompanionInfoPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (!webCompanion.IsRunning || webCompanion.AllowLan != wantLan)
+        {
+            bool started = webCompanion.Start(wantLan);
+            if (!started)
+            {
+                webCompanion.Stop();
+                initializing = true;
+                WebCompanionToggle.IsChecked = false;
+                initializing = false;
+                settings.EnableWebCompanion = false;
+                SaveCurrentSettings();
+                WebCompanionToggle.Content = "Веб-компаньон: выкл.";
+                WebCompanionInfoPanel.Visibility = Visibility.Collapsed;
+                if (showErrors)
+                    SetLiveStatus(LiveStateKind.CaptureError,
+                        $"Не удалось запустить веб-компаньон (порты {WebCompanionServer.DefaultPortStart}–{WebCompanionServer.DefaultPortEnd} заняты).");
+                return;
+            }
+        }
+
+        WebCompanionToggle.Content = wantLan ? "Веб-компаньон: Wi-Fi (LAN)" : "Веб-компаньон: локальный";
+        WebCompanionUrlText.Text = webCompanion.BaseUrl;
+        WebCompanionHintText.Text = wantLan
+            ? "Отсканируй камерой телефона в той же Wi-Fi сети"
+            : "Открой на 2-м мониторе; для телефона включи доступ по Wi-Fi (LAN)";
+        if (!string.Equals(lastQrUrl, webCompanion.BaseUrl, StringComparison.Ordinal))
+        {
+            lastQrUrl = webCompanion.BaseUrl;
+            WebCompanionQrImage.Source = QrCodeGenerator.RenderToBitmapSource(webCompanion.BaseUrl);
+        }
+        WebCompanionInfoPanel.Visibility = Visibility.Visible;
+    }
+
+    private void OpenWebCompanionClick(object sender, RoutedEventArgs e)
+    {
+        if (!webCompanion.IsRunning || string.IsNullOrWhiteSpace(webCompanion.BaseUrl))
+            return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(webCompanion.BaseUrl)
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            SetLiveStatus(LiveStateKind.CaptureError, $"Не удалось открыть браузер: {ex.Message}");
+        }
+    }
+
+    private void CopyWebCompanionUrlClick(object sender, RoutedEventArgs e)
+    {
+        if (!webCompanion.IsRunning || string.IsNullOrWhiteSpace(webCompanion.BaseUrl))
+            return;
+        try
+        {
+            Clipboard.SetText(webCompanion.BaseUrl);
+            SetLiveStatus(LiveStateKind.Ready, $"Ссылка скопирована: {webCompanion.BaseUrl}");
+        }
+        catch (Exception ex)
+        {
+            SetLiveStatus(LiveStateKind.CaptureError, $"Не удалось скопировать ссылку: {ex.Message}");
+        }
+    }
+
+    private void PublishWebCompanionState()
+    {
+        if (initializing || webCompanion is null || !webCompanion.IsRunning)
+            return;
+
+        string? resolvedAssets = recognizer.FindAssetsPath(settings.AssetsDir);
+        bool useRussian = RussianPerksCheck.IsChecked == true;
+        bool highlight = HighlightKeyPerksCheck.IsChecked == true;
+        KillerEntry? killer = ShowKillerHintCheck.IsChecked == true
+            ? killerCatalog.FindById(currentSnapshot.KillerId)
+            : null;
+        string? customImg = currentMap is not null
+            ? mapCatalog.ResolveCustomMapImage(currentMap, settings.CustomMapsDir)
+            : null;
+        bool introBoost = liveCoordinator.IsIntroBoostActive(MapIntroBoostCheck.IsChecked == true);
+        lastPublishedIntroBoost = introBoost;
+
+        webCompanion.PublishState(
+            snapshot: currentSnapshot,
+            killer: killer,
+            map: ShowMinimapToggle.IsChecked == true ? currentMap : null,
+            customMapImagePath: customImg,
+            mapAutoDetected: currentMapAutoDetected,
+            mapRotationDegrees: SelectedMapRotation(),
+            mapShowClockDial: MapShowClockCheck.IsChecked == true,
+            introBoostActive: introBoost,
+            russianNames: useRussian,
+            highlightKeyPerks: highlight,
+            playerLabelMode: SelectedPlayerLabelMode(),
+            assetsDir: resolvedAssets,
+            mapsDir: settings.CustomMapsDir,
+            resolveIconPath: slot => recognizer.ResolveLocalIconPath(slot, resolvedAssets),
+            translatePerkName: name => recognizer.TranslatePerkName(name, useRussian));
     }
 
     private void SetLiveStatus(LiveStateKind kind, string text)
@@ -2093,6 +1979,7 @@ public partial class PreviewWindow : Window
             _ => Color.FromRgb(239, 195, 136)
         };
         SolidColorBrush brush = new(statusColor);
+        brush.Freeze();
         LiveStateLabel.Foreground = brush;
         if (StatusDot is not null)
             StatusDot.Fill = brush;
@@ -2193,6 +2080,7 @@ public partial class PreviewWindow : Window
         settings.Position = position;
         settings.HideOverlayHeader = HideHeaderCheck.IsChecked == true;
         settings.ShowPerkSummary = ShowPerkSummaryCheck.IsChecked == true;
+        settings.ShowKillerHint = ShowKillerHintCheck.IsChecked == true;
         settings.AutoAttachGame = AutoAttachGameCheck.IsChecked == true;
         settings.SoundOnUpdate = SoundOnUpdateCheck.IsChecked == true;
         settings.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
@@ -2202,6 +2090,7 @@ public partial class PreviewWindow : Window
         settings.RussianPerkNames = RussianPerksCheck.IsChecked == true;
         settings.HighlightKeyPerks = HighlightKeyPerksCheck.IsChecked == true;
         settings.PlayerLabelMode = SelectedPlayerLabelMode();
+        liveCoordinator.SetPlayerLabelMode(settings.PlayerLabelMode);
         settings.MinimizeToTray = MinimizeToTrayCheck.IsChecked == true;
         if (HotKeyCombo.SelectedIndex >= 0 && HotKeyCombo.SelectedIndex < GlobalHotKey.Presets.Length)
             settings.HotKey = GlobalHotKey.Presets[HotKeyCombo.SelectedIndex].Id;
@@ -2212,8 +2101,24 @@ public partial class PreviewWindow : Window
         settings.MinimapPosition = mapPosition;
         settings.MinimapRotation = SelectedMapRotation();
         settings.MinimapAutoOcr = MapAutoOcrCheck.IsChecked == true;
+        liveCoordinator.SetMinimapAutoOcr(settings.MinimapAutoOcr);
+        settings.MinimapIntroBoost = MapIntroBoostCheck.IsChecked == true;
+        liveCoordinator.SetMinimapIntroBoost(settings.MinimapIntroBoost);
         settings.MinimapShowClock = MapShowClockCheck.IsChecked == true;
         settings.MinimapClearOnMatchEnd = MapClearOnEndCheck.IsChecked == true;
+        settings.EnableWebCompanion = WebCompanionToggle.IsChecked == true;
+        settings.WebCompanionLan = WebCompanionLanCheck.IsChecked == true;
+        settingsDirty = true;
+        settingsSaveTimer.Stop();
+        settingsSaveTimer.Start();
+    }
+
+    private void FlushPendingSettings()
+    {
+        settingsSaveTimer.Stop();
+        if (!settingsDirty)
+            return;
+        settingsDirty = false;
         SettingsStore.Save(settings);
     }
 }

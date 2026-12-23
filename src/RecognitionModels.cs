@@ -103,7 +103,8 @@ internal sealed record TeamSnapshot(
     string BadgeText,
     string SummaryText,
     PlayerRow[] Rows,
-    DateTime? UpdatedAt = null)
+    DateTime? UpdatedAt = null,
+    string? KillerId = null)
 {
     private static readonly (string Character, string Player)[] DemoIdentities =
     [
@@ -161,10 +162,13 @@ internal sealed class UserSettings
     public string OverlayTheme { get; set; } = "Classic";
     public bool HideOverlayHeader { get; set; } = false;
     public bool ShowPerkSummary { get; set; } = true;
+    public bool ShowKillerHint { get; set; } = true;
     public int Position { get; set; } = 7;
     public bool UseCustomPosition { get; set; } = false;
     public double CustomPosX { get; set; } = -1;
     public double CustomPosY { get; set; } = -1;
+    public double CustomRelX { get; set; } = -1;
+    public double CustomRelY { get; set; } = -1;
     public bool AutoAttachGame { get; set; } = true;
     public int AutoHideSeconds { get; set; } = 0;
     public bool SoundOnUpdate { get; set; } = false;
@@ -185,9 +189,14 @@ internal sealed class UserSettings
     public bool MinimapUseCustomPos { get; set; } = false;
     public double MinimapCustomX { get; set; } = -1;
     public double MinimapCustomY { get; set; } = -1;
+    public double MinimapRelX { get; set; } = -1;
+    public double MinimapRelY { get; set; } = -1;
     public int MinimapRotation { get; set; } = 0;
     public bool MinimapAutoOcr { get; set; } = true;
+    public bool MinimapIntroBoost { get; set; } = true;
     public bool MinimapShowClock { get; set; } = false;
     public bool MinimapClearOnMatchEnd { get; set; } = false;
     public string? CustomMapsDir { get; set; }
+    public bool EnableWebCompanion { get; set; } = false;
+    public bool WebCompanionLan { get; set; } = false;
 }
