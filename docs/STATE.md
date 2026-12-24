@@ -2,7 +2,7 @@
 
 ## Актуальное состояние
 
-- **Релиз и стек**: готова сборка **v1.7.0** (Чаты 1–4 поверх незакоммиченной базы `v1.6.0` в рабочем дереве, готово к финальному ревью и релизу на GitHub). Windows 10 (19041+) / Windows 11 x64, WPF, `.NET 10`.
+- **Релиз и стек**: опубликован релиз **v1.7.0** (коммит кода `f182496`, Windows 10 19041+ / Windows 11 x64, WPF, `.NET 10`).
 - **Единый источник версии**: `<Version>1.7.0</Version>` в [RavenHud.csproj](../RavenHud.csproj) → `UpdateService.CurrentVersionTag` (`v1.7.0`); в [installer/RavenHUD.iss](../installer/RavenHUD.iss) — `MyAppVersion = "1.7.0"`.
 - **Основные команды** (при необходимости используйте `%LOCALAPPDATA%\Microsoft\dotnet-10\dotnet.exe`):
   - Сборка: `dotnet build -c Release`
@@ -26,11 +26,11 @@
   - `--map-ocr-test`: побайтово идентичный результат `treatment-theatre` (`Лечебный зал`) на `m01-players.png`, `m01-3440x1440.png` и `m01-2560x1600.png`.
   - `--wgc-self-test`: пройден (`hotkey_conflict_detected=True`, `settings_saved_scale=95`, `match1` `14/16`, `hud_kept` `14/16`, `match2` `15/16`, `loading_reset`, `match3` `14/16`, `scoreboard_reset`, `after_close state=Waiting rows=0`).
   - Визуальная проверка реальных WPF-окон на светлом и тёмном фоне: подтверждена в Чатах 1–3 (`Coal Tower`, `Midwich` `1Э`/`2Э`, `IntroBoost`, плашка Убийцы, бейджи перков, 3 пресета HUD, вкладки «Захват» с QR-кодом и «Эталоны»).
-- **Релизные артефакты `dist/` (`.\scripts\build-release.ps1`, Inno Setup `6.7.3`)**:
-  - `dist\RavenHUD-win-x64.zip` (`67.5 МБ`, `70 778 685` Б, 8 файлов включая `recognition\killers-catalog.json` и `README.md` `v1.7.0`): `960f960d42277e552b155ab59d0c5114f4e05494512bf7821045b19d6f8f5638`
-  - `dist\RavenHUD-Setup-1.7.0.exe` (`51.3 МБ`, `53 842 720` Б): `c35d7cb00678e773421bb380c70796496aea046aada9e1c803e2f417e0f83eeb`
+- **Релизные артефакты `dist/` (`.\scripts\build-release.ps1`, Inno Setup `6.7.3`, коммит `f182496`)**:
+  - `dist\RavenHUD-win-x64.zip` (`67.5 МБ`, 8 файлов включая `recognition\killers-catalog.json` и `README.md` `v1.7.0`): `4c8a227448e2f9879037952ee8ad6d4f240b3a0a4329214c53959aa0af211747`
+  - `dist\RavenHUD-Setup-1.7.0.exe` (`51.4 МБ`): `523ca10b784921546a33b703b3c67203cf80bcb36021b328961a6d6a9e303bb2`
   - Суммы проверены по `dist\RavenHUD-win-x64.zip.sha256`, `dist\RavenHUD-Setup-1.7.0.exe.sha256` и `dist\SHA256SUMS.txt` (UTF-8 без BOM).
-  - `FileVersionInfo`: `RavenHud.exe` `FileVersion=1.7.0.0`, `ProductVersion=1.7.0+4db1b45da1c7e31da308b91b3a71daa71f2ba10c`; `RavenHUD-Setup-1.7.0.exe` `ProductVersion=1.7.0`.
+  - `FileVersionInfo`: `RavenHud.exe` `FileVersion=1.7.0.0`, `ProductVersion=1.7.0+f182496376fb9359c9971ac9b2c3d37e9a92ca77`; `RavenHUD-Setup-1.7.0.exe` `ProductVersion=1.7.0`.
 - **Открытые вопросы**:
   - Живой прогон поверх запущенного клиента DBD (включая ширину интро-баннера для самых длинных карт вроде `RACCOON CITY POLICE STATION EAST WING`, реальные мониторы `16:10` / `21:9` и телефон в LAN через QR-код).
   - Эксклюзивный полноэкранный режим (**Exclusive Fullscreen** для WPF-оверлея; альтернатива — встроенный Web Companion), совместимость с EAC и юридическая применимость правил BHVR.
